@@ -1,0 +1,86 @@
+name = "checkstyle"
+extensions = ["java"]
+skip_if_contains = ["CHECKSTYLE", "checkstyle:"]
+default_exclude = ["build/"]
+# If the build passes despite violations, commits should too
+disable_if = ["ignoreFailures"]
+
+[[source]]
+files = ["checkstyle.xml", ".checkstyle.xml", "config/checkstyle/checkstyle.xml"]
+format = "xml-modules"
+
+# Gradle's Checkstyle plugin. `configFile` defaults to `config/checkstyle/checkstyle.xml`
+[[source]]
+files = ["build.gradle"]
+format = "gradle"
+root = "checkstyle"
+follow = ["configFile", "config"]
+follow_default = "config/checkstyle/checkstyle.xml"
+follow_format = "xml-modules"
+
+[[exclude]]
+path = "excluded"
+style = "regex"
+[[exclude]]
+path = "tasks.withType.Checkstyle.exclude"
+
+[[enable]]
+path = "modules"
+style = "map"
+[[disable]]
+path = "suppressed"
+style = "list"
+
+[suppress]
+mention = ["@SuppressWarnings"]
+
+[[rule]]
+name = "LineLength"
+message = "shorten this line"
+use = "max-line-length"
+ignore_args = ["@0.fileExtensions", "@0.id"]
+accept = { "@0.fileExtensions" = ["java", ".java"] }
+[rule.options]
+max = { from = ["@0.max"], default = 80 }
+tab = { from = ["props.tabWidth"], default = 8 }
+ignore = { from = ["@0.ignorePattern"], default = "^(package|import) .*" }
+
+[[rule]]
+name = "FileTabCharacter"
+message = "indent with spaces, not tabs"
+use = "indent"
+options = { tabs = { value = false } }
+ignore_args = ["@0.eachLine", "@0.fileExtensions", "@0.id"]
+
+[[rule]]
+name = "NewlineAtEndOfFile"
+message = "add a newline at the end of the file"
+use = "final-newline"
+ignore_args = ["@0.lineSeparator", "@0.id"]
+
+[[rule]]
+name = "AvoidStarImport"
+message = "import each class by name instead of `*`"
+match = [". * ;"]
+
+[[rule]]
+name = "EmptyStatement"
+message = "remove the extra `;`"
+match = ["; ;"]
+outside_parens = true
+
+[[rule]]
+name = "StringLiteralEquality"
+message = "compare strings with `equals`, not `==`"
+match = ["== $S", "!= $S"]
+not_before = [".", "+"]
+
+[[rule]]
+name = "Indentation"
+message = "fix the indent of this line"
+use = "indent-size"
+not_after = ["->", "=", "[]", "", ","]
+only_braces = true
+options = { size = { from = ["@0.basicOffset"], default = 4 } }
+accept = { "@0.braceAdjustment" = ["0"] }
+ignore_args = ["@0.caseIndent", "@0.throwsIndent", "@0.lineWrappingIndentation", "@0.arrayInitIndent", "@0.forceStrictCondition", "@0.id"]

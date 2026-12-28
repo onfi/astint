@@ -1,0 +1,40 @@
+# `max_width` is left out, because formatted code may still exceed it.
+name = "rustfmt"
+extensions = ["rs"]
+fix = "cargo fmt"
+always = true
+skip_if_contains = ["rustfmt::skip", "rustfmt_skip"]
+disable_if = ["disable_all_formatting"]
+default_exclude = ["target/"]
+
+[[source]]
+files = ["rustfmt.toml", ".rustfmt.toml"]
+format = "toml"
+
+[[exclude]]
+path = "ignore"
+
+[[rule]]
+name = "hard_tabs"
+message = "fix the indent character"
+use = "indent"
+options = { tabs = { from = ["hard_tabs"], default = false } }
+not_in_macro = true
+
+[[rule]]
+name = "tab_spaces"
+message = "fix the indent of this line"
+use = "indent-size"
+options = { size = { from = ["tab_spaces"], default = 4 }, tabs = { from = ["hard_tabs"], default = false }, max_width = { from = ["max_width"], default = 100 } }
+not_in_macro = true
+
+[[rule]]
+name = "trailing-space"
+message = "remove the trailing whitespace"
+use = "trailing-space"
+not_in_macro = true
+
+[[rule]]
+name = "final-newline"
+message = "add a newline at the end of the file"
+use = "final-newline"

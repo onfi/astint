@@ -1,0 +1,63 @@
+name = "php-cs-fixer"
+extensions = ["php"]
+fix = "vendor/bin/php-cs-fixer fix"
+
+[[source]]
+files = [".php-cs-fixer.php", ".php-cs-fixer.dist.php", ".php_cs", ".php_cs.dist"]
+format = "php-cs-fixer"
+
+[[enable]]
+path = "rules"
+style = "map"
+
+[presets."@PSR2"]
+rules = ["indentation_type", "no_closing_tag", "no_trailing_whitespace", "single_blank_line_at_eof"]
+[presets."@PSR12"]
+rules = ["indentation_type", "no_closing_tag", "no_trailing_whitespace", "single_blank_line_at_eof"]
+[presets."@PER-CS*"]
+rules = ["indentation_type", "no_closing_tag", "no_trailing_whitespace", "single_blank_line_at_eof", "array_syntax"]
+[presets."@Symfony"]
+rules = ["indentation_type", "no_closing_tag", "no_trailing_whitespace", "single_blank_line_at_eof", "array_syntax", "single_quote"]
+[presets."@PhpCsFixer"]
+rules = ["indentation_type", "no_closing_tag", "no_trailing_whitespace", "single_blank_line_at_eof", "array_syntax", "single_quote"]
+
+[[rule]]
+name = "array_syntax"
+message = "use `[]` instead of `array()`"
+langs = ["php"]
+match = ["array (_)"]
+not_after = ["->", "?->", "::", "function", "fn", "&", "\\"]
+accept = { "@0.syntax" = ["short"] }
+
+[[rule]]
+name = "single_quote"
+message = "use single quotes for a string without interpolation"
+langs = ["php"]
+use = "quotes"
+options = { style = { value = "single" }, skip = { value = "$" } }
+ignore_args = ["@0.strings_containing_single_quote_chars"]
+
+[[rule]]
+name = "no_trailing_whitespace"
+message = "remove the trailing whitespace"
+langs = ["php"]
+use = "trailing-space"
+options = { blank = { value = false } }
+
+[[rule]]
+name = "single_blank_line_at_eof"
+message = "end the file with exactly one newline"
+use = "final-newline"
+options = { single = { value = true } }
+
+[[rule]]
+name = "indentation_type"
+message = "fix the indent character"
+langs = ["php"]
+use = "indent"
+options = { tabs = { from = ["tabs"], default = false } }
+
+[[rule]]
+name = "no_closing_tag"
+message = "remove the closing `?>`"
+use = "php-closing-tag"

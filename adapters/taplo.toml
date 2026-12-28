@@ -1,0 +1,30 @@
+name = "taplo"
+extensions = ["toml"]
+fix = "taplo fmt {files}"
+always = true
+# `include` and `[[rule]]` narrow down the covered files
+disable_if = ["include", "rule"]
+
+[[source]]
+files = [".taplo.toml", "taplo.toml"]
+format = "toml"
+
+[[exclude]]
+path = "exclude"
+
+[[rule]]
+name = "trailing_newline"
+message = "add a newline at the end of the file"
+use = "final-newline"
+only_if = { "formatting.trailing_newline" = ["unset", true] }
+
+[[rule]]
+name = "trailing-space"
+message = "remove the trailing whitespace"
+use = "trailing-space"
+
+[[rule]]
+name = "indent_string"
+message = "fix the indent of this line"
+use = "indent-size"
+options = { size = { from = ["formatting.indent_string"], default = "  " } }

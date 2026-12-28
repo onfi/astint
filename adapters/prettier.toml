@@ -1,0 +1,59 @@
+# astint does not format, so it only checks what must be true of formatted code.
+# `printWidth` is left out: it is a target for wrapping, and formatted code may still exceed it.
+name = "prettier"
+extensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "json", "jsonc", "yaml", "yml", "html", "htm", "css", "scss", "less"]
+fix = "npx prettier --write {files}"
+layers = "overrides"
+settings_key = "options"
+always = true
+ignore_files = [".prettierignore"]
+default_exclude = ["node_modules/", "package-lock.json", "pnpm-lock.yaml"]
+skip_if_contains = ["prettier-ignore"]
+
+[[source]]
+files = ["package.json"]
+format = "json"
+root = "prettier"
+[[source]]
+files = [".prettierrc", ".prettierrc.json", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.json5"]
+format = "yaml"
+[[source]]
+files = [".prettierrc.js", "prettier.config.js", ".prettierrc.mjs", "prettier.config.mjs", ".prettierrc.cjs", "prettier.config.cjs", ".prettierrc.ts", "prettier.config.ts"]
+format = "js"
+[[source]]
+files = [".prettierrc.toml"]
+format = "toml"
+
+[[rule]]
+name = "singleQuote"
+message = "use the other quote style"
+langs = ["js", "ts"]
+use = "quotes"
+options = { style = { from = ["singleQuote"], default = false } }
+
+[[rule]]
+name = "useTabs"
+message = "fix the indent character"
+langs = ["js", "ts", "css", "json", "html"]
+use = "indent"
+options = { tabs = { from = ["useTabs"], default = false, default_unless = ".editorconfig" } }
+
+[[rule]]
+name = "tabWidth"
+message = "fix the indent of this line"
+langs = ["js", "ts", "css", "json", "html"]
+use = "indent-size"
+[rule.options]
+size = { from = ["tabWidth"], default = 2, default_unless = ".editorconfig" }
+tabs = { from = ["useTabs"], default = false, default_unless = ".editorconfig" }
+
+[[rule]]
+name = "trailing-space"
+message = "remove the trailing whitespace"
+langs = ["js", "ts", "json", "yaml", "css", "html"]
+use = "trailing-space"
+
+[[rule]]
+name = "final-newline"
+message = "add a newline at the end of the file"
+use = "final-newline"

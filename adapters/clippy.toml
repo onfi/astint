@@ -1,0 +1,68 @@
+name = "clippy"
+extensions = ["rs"]
+default_exclude = ["tests/", "benches/", "examples/", "target/", "build.rs"]
+skip_if_contains = ["@generated"]
+
+[[source]]
+files = ["Cargo.toml"]
+format = "toml"
+root = "lints"
+delegate_if = "lints.workspace"
+delegate_root = "workspace.lints"
+
+[[enable]]
+path = "clippy"
+style = "map"
+[[enable]]
+path = "rust"
+style = "map"
+
+[suppress]
+mention = ["allow(", "expect("]
+
+[[rule]]
+name = "dbg_macro"
+message = "remove `dbg!`"
+match = ["dbg ! _"]
+not_after = ["macro_rules"]
+not_in_macro = true
+not_after_text = ["#[cfg(test)]", "#[test]"]
+
+[[rule]]
+name = "todo"
+message = "replace `todo!` with an implementation"
+match = ["todo ! _"]
+not_after = ["macro_rules"]
+not_in_macro = true
+not_after_text = ["#[cfg(test)]", "#[test]"]
+
+[[rule]]
+name = "unimplemented"
+message = "replace `unimplemented!` with an implementation"
+match = ["unimplemented ! _"]
+not_after = ["macro_rules"]
+not_in_macro = true
+not_after_text = ["#[cfg(test)]", "#[test]"]
+
+[[rule]]
+name = "print_stdout"
+message = "remove the print to stdout"
+match = ["println ! _", "print ! _"]
+not_after = ["macro_rules"]
+not_in_macro = true
+not_after_text = ["#[cfg(test)]", "#[test]"]
+
+[[rule]]
+name = "print_stderr"
+message = "remove the print to stderr"
+match = ["eprintln ! _", "eprint ! _"]
+not_after = ["macro_rules"]
+not_in_macro = true
+not_after_text = ["#[cfg(test)]", "#[test]"]
+
+[[rule]]
+name = "unsafe_code"
+message = "rewrite this without `unsafe`"
+match = ["unsafe {_}"]
+not_in_macro = true
+not_after_text = ["#[cfg(test)]", "#[test]"]

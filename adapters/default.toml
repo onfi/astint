@@ -1,0 +1,56 @@
+# Built-in defaults for languages without a config. Nothing here is a matter of taste.
+name = "astint"
+extensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "java", "jsp", "jspf", "rs", "go", "py", "pyi", "php", "phtml", "rb", "rake", "gemspec", "ru", "erb", "json", "jsonc", "yaml", "yml", "toml", "gradle", "groovy", "sh", "bash", "html", "htm", "css", "scss", "less", ""]
+always = true
+
+[suppress]
+line = ["astint-ignore"]
+next_line = ["astint-ignore"]
+
+[[rule]]
+name = "conflict-marker"
+message = "unresolved merge conflict: resolve it and remove the markers"
+use = "conflict-marker"
+
+[[rule]]
+name = "no-debug"
+message = "remove this debugging code"
+langs = ["js", "ts"]
+match = ["debugger"]
+not_after = [".", "?."]
+not_before = [":", "(", "=", ","]
+
+[[rule]]
+name = "no-debug"
+message = "remove this debugging code"
+langs = ["python"]
+match = ["breakpoint (_)"]
+not_after = [".", "def"]
+global = true
+declares = ["def"]
+
+[[rule]]
+name = "no-debug"
+message = "remove this debugging code"
+langs = ["python"]
+match = ["pdb . set_trace (_)"]
+
+[[rule]]
+name = "no-debug"
+message = "remove this debugging code"
+langs = ["php"]
+match = ["var_dump (_)"]
+not_after = ["->", "?->", "::", "function"]
+
+[[rule]]
+name = "no-debug"
+message = "remove this debugging code"
+langs = ["rust"]
+match = ["dbg ! _"]
+not_after = ["macro_rules"]
+
+[[rule]]
+name = "no-debug"
+message = "remove this debugging code"
+langs = ["ruby"]
+match = ["binding . pry", "binding . irb", "binding . break"]

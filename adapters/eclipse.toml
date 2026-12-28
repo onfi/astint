@@ -1,0 +1,58 @@
+# Eclipse formatter settings (such as eclipse-java-google-style.xml) referenced from Spotless.
+# VS Code's java.format.settings.url is not read: it only controls what happens on save, and nothing enforces it.
+# `lineSplit` is left out, because formatted code may still exceed it.
+name = "eclipse"
+extensions = ["java"]
+fix = "./gradlew spotlessApply"
+always = true
+# Eclipse leaves a file untouched when it cannot read newer syntax such as `record`
+skip_if_contains = ["@formatter:off", "public record ", "private record ", "static record ", "\nrecord ", "  record "]
+default_exclude = ["build/"]
+
+[[source]]
+files = ["build.gradle"]
+format = "gradle"
+root = "spotless.java"
+follow = ["eclipse.configFile"]
+follow_format = "xml-settings"
+
+[[include]]
+path = "target"
+[[exclude]]
+path = "targetExclude"
+
+[[rule]]
+name = "tabulation.size"
+message = "fix the indent of this line"
+use = "indent-size"
+# Array initializers are indented differently from statements. An empty string means nothing comes before
+not_after = ["=", "[]", "", ","]
+only_braces = true
+[rule.options]
+size = { from = ["org.eclipse.jdt.core.formatter.tabulation.size"], default = 4 }
+[rule.only_if]
+"org.eclipse.jdt.core.formatter.tabulation.char" = ["space"]
+"org.eclipse.jdt.core.formatter.indent_statements_compare_to_block" = ["unset", "true"]
+"org.eclipse.jdt.core.formatter.indent_statements_compare_to_body" = ["unset", "true"]
+"org.eclipse.jdt.core.formatter.indent_body_declarations_compare_to_type_header" = ["unset", "true"]
+"org.eclipse.jdt.core.formatter.indent_body_declarations_compare_to_enum_declaration_header" = ["unset", "true"]
+"org.eclipse.jdt.core.formatter.indent_body_declarations_compare_to_annotation_declaration_header" = ["unset", "true"]
+
+[[rule]]
+name = "tabulation.char"
+message = "fix the indent character"
+use = "indent"
+options = { tabs = { value = false } }
+only_if = { "org.eclipse.jdt.core.formatter.tabulation.char" = ["space"] }
+
+[[rule]]
+name = "trailing-space"
+message = "remove the trailing whitespace"
+use = "trailing-space"
+only_if = { "org.eclipse.jdt.core.formatter.indent_empty_lines" = ["unset", "false"] }
+
+[[rule]]
+name = "insert_new_line_at_end_of_file_if_missing"
+message = "add a newline at the end of the file"
+use = "final-newline"
+only_if = { "org.eclipse.jdt.core.formatter.insert_new_line_at_end_of_file_if_missing" = ["insert"] }

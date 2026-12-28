@@ -1,0 +1,151 @@
+name = "phpcs"
+extensions = ["php"]
+skip_if_contains = ["phpcs:ignoreFile", "@codingStandardsIgnoreFile"]
+
+[[source]]
+files = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"]
+format = "xml-rules"
+
+[[exclude]]
+path = "exclude-pattern"
+style = "regex"
+
+[[enable]]
+path = "rules"
+style = "map"
+[[disable]]
+path = "exclude"
+style = "list"
+
+[presets.PSR12]
+rules = [
+  { name = "Generic.Files.LineLength", args = [{ lineLimit = 120, absoluteLineLimit = 0 }] },
+  "Generic.WhiteSpace.DisallowTabIndent",
+  "Generic.WhiteSpace.ScopeIndent",
+  "PSR2.Files.EndFileNewline",
+  "PSR2.Files.ClosingTag",
+  "Squiz.WhiteSpace.SuperfluousWhitespace",
+]
+[presets.PSR2]
+rules = [
+  { name = "Generic.Files.LineLength", args = [{ lineLimit = 120, absoluteLineLimit = 0 }] },
+  "Generic.WhiteSpace.DisallowTabIndent",
+  "Generic.WhiteSpace.ScopeIndent",
+  "PSR2.Files.EndFileNewline",
+  "PSR2.Files.ClosingTag",
+  "Squiz.WhiteSpace.SuperfluousWhitespace",
+]
+
+[suppress]
+line = ["phpcs:ignore", "@codingStandardsIgnoreLine"]
+next_line = ["phpcs:ignore", "@codingStandardsIgnoreLine"]
+start = ["phpcs:disable", "@codingStandardsIgnoreStart"]
+end = ["phpcs:enable", "@codingStandardsIgnoreEnd"]
+
+[[rule]]
+name = "Generic.Files.LineLength"
+message = "shorten this line"
+langs = ["php"]
+severity = "warn"
+use = "max-line-length"
+[rule.options]
+max = { from = ["@0.lineLimit"], default = 80 }
+tab = { value = 1 }
+skip_url = { value = true }
+skip_comment = { from = ["@0.ignoreComments"] }
+ignore = { value = "^\\s*(use|namespace) " }
+[rule.accept]
+"@0.absoluteLineLimit" = ["_"]
+
+[[rule]]
+name = "Generic.Files.LineLength"
+message = "shorten this line"
+langs = ["php"]
+severity = "error"
+use = "max-line-length"
+[rule.options]
+max = { from = ["@0.absoluteLineLimit"], default = 100 }
+tab = { value = 1 }
+skip_url = { value = true }
+skip_comment = { from = ["@0.ignoreComments"] }
+ignore = { value = "^\\s*(use|namespace) " }
+[rule.accept]
+"@0.lineLimit" = ["_"]
+
+[[rule]]
+name = "Generic.WhiteSpace.DisallowTabIndent"
+fix = "vendor/bin/phpcbf {files}"
+message = "indent with spaces, not tabs"
+langs = ["php"]
+use = "indent"
+options = { tabs = { value = false } }
+ignore_args = ["@0.ignoreIndentationTokens"]
+
+[[rule]]
+name = "Generic.WhiteSpace.DisallowSpaceIndent"
+message = "indent with tabs, not spaces"
+langs = ["php"]
+use = "indent"
+options = { tabs = { value = true } }
+
+[[rule]]
+name = "Squiz.WhiteSpace.SuperfluousWhitespace"
+fix = "vendor/bin/phpcbf {files}"
+message = "remove the trailing whitespace"
+langs = ["php"]
+use = "trailing-space"
+options = { blank = { value = false } }
+
+[[rule]]
+name = "PSR2.Files.EndFileNewline"
+fix = "vendor/bin/phpcbf {files}"
+message = "add a newline at the end of the file"
+use = "final-newline"
+options = { single = { value = true } }
+
+[[rule]]
+name = "Generic.Files.EndFileNewline"
+fix = "vendor/bin/phpcbf {files}"
+message = "add a newline at the end of the file"
+use = "final-newline"
+
+[[rule]]
+name = "PSR2.Files.ClosingTag"
+fix = "vendor/bin/phpcbf {files}"
+message = "remove the closing `?>`"
+use = "php-closing-tag"
+
+[[rule]]
+name = "Generic.PHP.NoSilencedErrors"
+message = "handle the error instead of silencing it with `@`"
+langs = ["php"]
+severity = "warn"
+match = ["@"]
+accept = { "@0.error" = [false, "false"] }
+
+[[rule]]
+name = "Squiz.PHP.Eval"
+message = "rewrite this without `eval`"
+langs = ["php"]
+severity = "warn"
+match = ["eval (_)"]
+not_after = ["->", "?->", "::", "function"]
+
+[[rule]]
+name = "Generic.Arrays.DisallowLongArraySyntax"
+fix = "vendor/bin/phpcbf {files}"
+message = "use `[]` instead of `array()`"
+langs = ["php"]
+match = ["array (_)"]
+not_after = ["->", "?->", "::", "function", "fn", "&", "\\"]
+
+[[rule]]
+name = "Generic.WhiteSpace.ScopeIndent"
+fix = "vendor/bin/phpcbf {files}"
+message = "fix the indent of this line"
+langs = ["php"]
+use = "indent-size"
+only_braces = true
+options = { size = { from = ["@0.indent"], default = 4 } }
+accept = { "@0.tabIndent" = ["false"] }
+ignore_args = ["@0.exact", "@0.ignoreIndentationTokens"]

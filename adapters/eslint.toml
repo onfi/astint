@@ -1,0 +1,208 @@
+name = "eslint"
+extensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue"]
+base_extensions = ["js", "mjs", "cjs"]
+layers = "eslint"
+ignore_files = [".eslintignore"]
+default_exclude = ["node_modules/"]
+
+[[source]]
+files = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts", "eslint.config.cts"]
+format = "js"
+[[source]]
+files = [".eslintrc.js", ".eslintrc.cjs"]
+format = "js"
+[[source]]
+files = [".eslintrc.yaml", ".eslintrc.yml", ".eslintrc.json", ".eslintrc"]
+format = "yaml"
+[[source]]
+files = ["package.json"]
+format = "json"
+root = "eslintConfig"
+
+[[exclude]]
+path = "ignorePatterns"
+
+[[enable]]
+path = "rules"
+style = "map"
+
+# Used when a package cannot be read from `node_modules`
+[presets]
+"eslint:recommended" = { rules = ["no-debugger", "no-empty"] }
+"@eslint/js.configs.recommended" = { rules = ["no-debugger", "no-empty"] }
+"@eslint/js.configs.recommended.rules" = { rules = ["no-debugger", "no-empty"] }
+"globals*" = {}
+"typescript-eslint.configs.*" = { extensions = ["ts", "mts", "cts", "tsx"] }
+"plugin:@typescript-eslint/*" = {}
+"eslint-plugin-vue.configs.*" = { extensions = ["vue"] }
+"plugin:vue/*" = {}
+"eslint-plugin-react.configs.*" = {}
+"plugin:react/*" = {}
+"eslint-plugin-react-hooks.configs.*" = {}
+"plugin:react-hooks/*" = {}
+"eslint-config-prettier*" = { off = ["indent", "@stylistic/indent", "max-len", "quotes", "no-trailing-spaces", "eol-last", "@stylistic/max-len", "@stylistic/quotes", "@stylistic/no-trailing-spaces", "@stylistic/eol-last"] }
+"prettier" = { off = ["indent", "@stylistic/indent", "max-len", "quotes", "no-trailing-spaces", "eol-last", "@stylistic/max-len", "@stylistic/quotes", "@stylistic/no-trailing-spaces", "@stylistic/eol-last"] }
+"eslint-plugin-prettier/recommended" = { off = ["indent", "@stylistic/indent", "max-len", "quotes", "no-trailing-spaces", "eol-last", "@stylistic/max-len", "@stylistic/quotes", "@stylistic/no-trailing-spaces", "@stylistic/eol-last"] }
+"plugin:prettier/recommended" = { off = ["indent", "@stylistic/indent", "max-len", "quotes", "no-trailing-spaces", "eol-last", "@stylistic/max-len", "@stylistic/quotes", "@stylistic/no-trailing-spaces", "@stylistic/eol-last"] }
+
+[suppress]
+line = ["eslint-disable-line"]
+next_line = ["eslint-disable-next-line"]
+start = ["eslint-disable"]
+end = ["eslint-enable"]
+mention = ["/* eslint ", "/*eslint "]
+
+[[rule]]
+name = "no-debugger"
+message = "remove `debugger`"
+langs = ["js", "ts"]
+match = ["debugger"]
+not_after = [".", "?."]
+not_before = [":", "(", "=", ","]
+
+[[rule]]
+name = "no-var"
+message = "use `let` or `const` instead of `var`"
+langs = ["js", "ts"]
+match = ["var $W", "var {_}", "var [_]"]
+not_after = [".", "?.", "declare"]
+
+[[rule]]
+name = "eqeqeq"
+message = "use `===` or `!==`"
+langs = ["js", "ts"]
+match = ["==", "!="]
+accept = { "@0" = ["always"] }
+only_if = { "@1.null" = ["unset", "always"] }
+
+[[rule]]
+name = "eqeqeq"
+message = "use `===` or `!==`"
+langs = ["js", "ts"]
+match = ["==", "!="]
+not_after = ["null"]
+not_before = ["null"]
+accept = { "@0" = ["always"] }
+only_if = { "@1.null" = ["ignore"] }
+
+[[rule]]
+name = "no-eval"
+message = "rewrite this without `eval`"
+langs = ["js", "ts"]
+match = ["eval (_)"]
+not_after = [".", "?.", "function"]
+not_before_block = true
+global = true
+declares = ["function"]
+
+[[rule]]
+name = "no-alert"
+message = "remove this dialog (`alert`, `confirm` or `prompt`)"
+langs = ["js", "ts"]
+match = ["alert (_)", "confirm (_)", "prompt (_)"]
+not_after = [".", "?.", "function"]
+not_before_block = true
+global = true
+declares = ["function"]
+
+[[rule]]
+name = "no-console"
+message = "remove this `console` call"
+langs = ["js", "ts"]
+match = ["console . $W"]
+not_after = [".", "?."]
+global = true
+
+[[rule]]
+name = "no-empty"
+message = "fill in this empty block, or explain it with a comment"
+report_last = true
+langs = ["js", "ts"]
+match = ["if (_) {}", "else {}", "for (_) {}", "while (_) {}", "try {}", "finally {}"]
+not_after = [".", "?.", "function"]
+ignore_args = ["@0.allowEmptyCatch"]
+
+[[rule]]
+name = "no-empty"
+message = "fill in this empty block, or explain it with a comment"
+report_last = true
+langs = ["js", "ts"]
+match = ["try {_} catch {}", "try {_} catch (_) {}"]
+not_after = [".", "?.", "function"]
+only_if = { "@0.allowEmptyCatch" = ["unset", false] }
+
+[[rule]]
+name = "quotes"
+fix = "npx eslint --fix {files}"
+aliases = ["@stylistic/quotes", "@stylistic/js/quotes"]
+message = "use the other quote style"
+langs = ["js", "ts"]
+use = "quotes"
+options = { style = { from = ["@0"], default = "double" } }
+accept = { "@0" = ["single", "double"], "@1" = ["avoid-escape"] }
+ignore_args = ["@1", "@1.avoidEscape", "@1.allowTemplateLiterals"]
+
+[[rule]]
+name = "indent"
+fix = "npx eslint --fix {files}"
+aliases = ["@stylistic/indent", "@stylistic/js/indent"]
+message = "fix the indent of this line"
+langs = ["js", "ts"]
+use = "indent-size"
+only_if = { "@0" = ["unset", 1, 2, 3, 4, 8] }
+options = { size = { from = ["@0"], default = 4 } }
+ignore_args = ["@1.SwitchCase", "@1.VariableDeclarator", "@1.MemberExpression", "@1.CallExpression", "@1.ImportDeclaration", "@1.StaticBlock", "@1.flatTernaryExpressions", "@1.offsetTernaryExpressions", "@1.ignoreComments"]
+[rule.accept]
+"@1.outerIIFEBody" = [1]
+"@1.ObjectExpression" = [1]
+"@1.ArrayExpression" = [1]
+
+[[rule]]
+name = "indent"
+fix = "npx eslint --fix {files}"
+aliases = ["@stylistic/indent", "@stylistic/js/indent"]
+message = "fix the indent of this line"
+langs = ["js", "ts"]
+use = "indent-size"
+only_if = { "@0" = ["tab"] }
+options = { tabs = { value = true } }
+ignore_args = ["@1.SwitchCase", "@1.VariableDeclarator", "@1.MemberExpression", "@1.CallExpression", "@1.ImportDeclaration", "@1.StaticBlock", "@1.flatTernaryExpressions", "@1.offsetTernaryExpressions", "@1.ignoreComments"]
+[rule.accept]
+"@1.outerIIFEBody" = [1]
+"@1.ObjectExpression" = [1]
+"@1.ArrayExpression" = [1]
+
+[[rule]]
+name = "max-len"
+aliases = ["@stylistic/max-len", "@stylistic/js/max-len"]
+message = "shorten this line"
+langs = ["js", "ts"]
+use = "max-line-length"
+ignore_args = ["@1", "@0.comments"]
+[rule.options]
+max = { from = ["@0", "@0.code"], default = 80 }
+tab = { from = ["@1", "@0.tabWidth"], default = 4 }
+skip_url = { from = ["@0.ignoreUrls", "@1.ignoreUrls", "@2.ignoreUrls"] }
+skip_comment = { from = ["@0.ignoreComments", "@0.ignoreTrailingComments", "@1.ignoreComments", "@2.ignoreComments"] }
+skip_string = { from = ["@0.ignoreStrings", "@1.ignoreStrings", "@2.ignoreStrings"] }
+skip_template = { from = ["@0.ignoreTemplateLiterals", "@1.ignoreTemplateLiterals", "@2.ignoreTemplateLiterals"] }
+skip_regex = { from = ["@0.ignoreRegExpLiterals", "@1.ignoreRegExpLiterals", "@2.ignoreRegExpLiterals"] }
+ignore = { from = ["@0.ignorePattern", "@1.ignorePattern", "@2.ignorePattern"] }
+
+[[rule]]
+name = "no-trailing-spaces"
+fix = "npx eslint --fix {files}"
+aliases = ["@stylistic/no-trailing-spaces", "@stylistic/js/no-trailing-spaces"]
+message = "remove the trailing whitespace"
+langs = ["js", "ts"]
+use = "trailing-space"
+accept = { "@0.skipBlankLines" = [false], "@0.ignoreComments" = [false] }
+options = { comments = { value = true } }
+
+[[rule]]
+name = "eol-last"
+fix = "npx eslint --fix {files}"
+aliases = ["@stylistic/eol-last", "@stylistic/js/eol-last"]
+message = "add a newline at the end of the file"
+use = "final-newline"
+accept = { "@0" = ["always", "unix", "windows"] }

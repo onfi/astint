@@ -1,0 +1,136 @@
+name = "ruff"
+extensions = ["py", "pyi"]
+default_enable = ["E4", "E7", "E9", "F"]
+per_file_disable = ["lint.per-file-ignores", "per-file-ignores", "lint.extend-per-file-ignores", "extend-per-file-ignores"]
+default_exclude = [".bzr/", ".direnv/", ".eggs/", ".git/", ".mypy_cache/", ".nox/", ".ruff_cache/", ".tox/", ".venv/", "__pypackages__/", "_build/", "buck-out/", "dist/", "node_modules/", "site-packages/", "venv/"]
+
+[[source]]
+files = [".ruff.toml", "ruff.toml"]
+format = "toml"
+[[source]]
+files = ["pyproject.toml"]
+format = "toml"
+root = "tool.ruff"
+
+[[exclude]]
+path = "exclude"
+[[exclude]]
+path = "extend-exclude"
+[[exclude]]
+path = "lint.exclude"
+
+[[enable]]
+path = "lint.select"
+style = "prefix"
+base = true
+[[enable]]
+path = "select"
+style = "prefix"
+base = true
+[[enable]]
+path = "lint.extend-select"
+style = "prefix"
+[[enable]]
+path = "extend-select"
+style = "prefix"
+[[disable]]
+path = "lint.ignore"
+style = "prefix"
+[[disable]]
+path = "ignore"
+style = "prefix"
+[[disable]]
+path = "lint.extend-ignore"
+style = "prefix"
+[[disable]]
+path = "extend-ignore"
+style = "prefix"
+
+[suppress]
+line = ["# noqa", "#noqa", "# NOQA", "# ruff: ignore"]
+file = ["# ruff: noqa", "# flake8: noqa"]
+start = ["# ruff: disable"]
+end = ["# ruff: enable"]
+
+[[rule]]
+name = "E501"
+message = "shorten this line"
+use = "max-line-length"
+[rule.options]
+max = { from = ["lint.pycodestyle.max-line-length", "line-length"], default = 88 }
+tab = { from = ["indent-width"], default = 4 }
+skip_url = { value = true }
+skip_unbreakable = { value = true }
+ignore = { value = "(?i)#\\s*(todo|fixme|xxx|hack)|# (type|noqa|pyright|pylint|flake8|ruff|isort|nosec)" }
+
+[[rule]]
+name = "W291"
+fix = "ruff check --fix {files}"
+message = "remove the trailing whitespace"
+use = "trailing-space"
+options = { comments = { value = true }, blank = { value = false } }
+
+[[rule]]
+name = "W292"
+fix = "ruff check --fix {files}"
+message = "add a newline at the end of the file"
+use = "final-newline"
+
+[[rule]]
+name = "W191"
+message = "indent with spaces, not tabs"
+use = "indent"
+options = { tabs = { value = false } }
+
+[[rule]]
+name = "E711"
+message = "compare with `None` using `is` or `is not`"
+match = ["== None", "!= None", "None ==", "None !="]
+not_before = [".", "["]
+
+[[rule]]
+name = "E722"
+message = "name the exception type after `except`"
+match = ["except :"]
+unless_contains = ["raise"]
+
+[[rule]]
+name = "F403"
+message = "import each name instead of `*`"
+match = ["import *"]
+
+[[rule]]
+name = "F632"
+message = "compare literals with `==`, not `is`"
+match = ["is $S", "is not $S", "is $N", "is not $N"]
+not_before = [".", "["]
+
+[[rule]]
+name = "T201"
+message = "remove this `print`"
+match = ["print (_)"]
+unless_contains = ["file ="]
+not_after = [".", "def"]
+global = true
+declares = ["def"]
+
+[[rule]]
+name = "T100"
+message = "remove this debugger call"
+match = ["breakpoint (_)"]
+not_after = [".", "def"]
+global = true
+declares = ["def"]
+
+[[rule]]
+name = "T100"
+message = "remove this debugger call"
+match = ["pdb . set_trace (_)"]
+
+[[rule]]
+name = "S102"
+message = "rewrite this without `exec`"
+match = ["exec (_)"]
+not_after = [".", "def"]
+global = true
+declares = ["def"]

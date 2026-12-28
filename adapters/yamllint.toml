@@ -1,0 +1,48 @@
+name = "yamllint"
+extensions = ["yaml", "yml"]
+
+[[source]]
+files = [".yamllint", ".yamllint.yaml", ".yamllint.yml"]
+format = "yaml"
+
+[[exclude]]
+path = "ignore"
+
+[[enable]]
+path = "rules"
+style = "map"
+
+[presets.default]
+rules = ["trailing-spaces", "new-line-at-end-of-file", "line-length"]
+[presets.relaxed]
+rules = ["trailing-spaces", "new-line-at-end-of-file"]
+
+[suppress]
+line = ["yamllint disable-line"]
+next_line = ["yamllint disable-line"]
+start = ["yamllint disable"]
+end = ["yamllint enable"]
+file = ["yamllint disable-file"]
+
+[[rule]]
+name = "trailing-spaces"
+message = "remove the trailing whitespace"
+use = "trailing-space"
+options = { comments = { value = true } }
+
+[[rule]]
+name = "new-line-at-end-of-file"
+message = "add a newline at the end of the file"
+use = "final-newline"
+
+[[rule]]
+name = "line-length"
+message = "shorten this line"
+use = "max-line-length"
+accept = { "@0.allow-non-breakable-words" = [true] }
+ignore_args = ["@0.allow-non-breakable-inline-mappings"]
+[rule.options]
+max = { from = ["@0.max"], default = 80 }
+tab = { value = 1 }
+skip_url = { value = true }
+skip_unbreakable = { value = true }

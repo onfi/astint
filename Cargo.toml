@@ -1,0 +1,36 @@
+[package]
+name = "astint"
+version = "0.1.0"
+edition = "2024"
+description = "A fast, silent gate in front of your real linters"
+publish = false
+
+[dependencies]
+globset = "0.4"
+indexmap = "2"
+ignore = "0.4"
+logos = "0.16"
+memchr = "2.8"
+quick-xml = "0.43"
+rayon = "1.12"
+regex = "1.13"
+rustc-hash = "2.1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+toml = "1.2"
+typed-arena = "2"
+
+[build-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "1.2"
+
+[profile.release]
+lto = "thin"
+
+# For development: keeps optimizations, but saves time on linking and codegen
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
