@@ -1,0 +1,34 @@
+/* TOML, after its official grammar: https://github.com/toml-lang/toml/blob/1.1.0/toml.abnf (MIT, Copyright (c) Tom Preston-Werner)
+   It covers 1.0 and 1.1. */
+
+skip        ::= [#x9#x20] | '#' ([#x9#x20-#x7E] | wide)* | #xEF #xBB #xBF
+newline     ::= #xA | #xD #xA
+wide        ::= [#xC0-#xFF] [#x80-#xBF]+
+hex         ::= [0-9A-Fa-f]
+digit       ::= [0-9]
+digits      ::= digit ('_'? digit)*
+
+bare_key    ::= [A-Za-z0-9_-]+
+basic       ::= '"' basic_char* '"'
+basic_char  ::= [#x9#x20-#x21#x23-#x5B#x5D-#x7E] | wide | '\' ["\befnrt] | '\x' hex hex | '\u' hex hex hex hex | '\U' hex hex hex hex hex hex hex hex
+literal     ::= "'" ([#x9#x20-#x26#x28-#x7E] | wide)* "'"
+long_string ::= '"""' (basic_char | newline | '\' [#x9#x20]* newline | '"' - '"""')* '"""' '"'? '"'?
+              | "'''" ([#x9#x20-#x26#x28-#x7E] | wide | newline | "'" - "'''")* "'''" "'"? "'"?
+number      ::= '0x' hex ('_'? hex)* | '0o' [0-7] ('_'? [0-7])* | '0b' [01] ('_'? [01])*
+              | [+-]? ('inf' | 'nan' | ('0' | [1-9] ('_'? digit)*) ('.' digits)? ([eE] [+-]? digits)?)
+date        ::= digit digit digit digit '-' digit digit '-' digit digit ([Tt#x20] time ([Zz] | [+-] digit digit ':' digit digit)?)? | time
+time        ::= digit digit ':' digit digit (':' digit digit ('.' digit+)?)?
+/* One at a time, as `[[` may also open two arrays */
+open        ::= [#x5B]
+close       ::= [#x5D]
+
+file        ::= Line? (newline Line?)* End
+Line        ::= KeyValue | Table | ArrayTable
+KeyValue    ::= Key '=' Value
+Key         ::= SimpleKey ('.' SimpleKey)*
+SimpleKey   ::= bare_key | basic | literal
+Value       ::= basic | literal | long_string | 'true' | 'false' | number | date | Array | InlineTable
+Array       ::= open newline* (Value newline* (',' newline* Value newline*)* (',' newline*)?)? close
+InlineTable ::= '{' newline* (KeyValue newline* (',' newline* KeyValue newline*)* (',' newline*)?)? '}'
+Table       ::= open Key close
+ArrayTable  ::= '[[' Key ']]'

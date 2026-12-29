@@ -1,0 +1,9 @@
+files         ::= '.ps1' | '.psm1' | '.psd1'
+comment       ::= '<#' (Char - '#>')* '#>' | '#' Line
+string        ::= '@"' (Char - (#xA '"@'))* #xA '"@' | "@'" (Char - (#xA "'@"))* #xA "'@"
+                | '"' ('`' Char | '""' | interpolation | [^"`])* '"' | "'" [^']* "'"
+interpolation ::= '$(' item* ')'
+raw           ::= '`' (#xD #xA | Char)
+/* `a#b` is one word */
+word          ::= [A-Za-z0-9_$#x80-#xFF] [A-Za-z0-9_$##x80-#xFF-]*
+punct         ::= Symbol | '\'

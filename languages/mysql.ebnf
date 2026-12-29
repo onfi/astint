@@ -1,0 +1,4 @@
+extends  ::= 'sql'
+comment  ::= '--' Line | '#' Line | '/*' (Char - '*/')* '*/'
+string   ::= "'" (Escape | [^'\])* "'" | '"' (Escape | [^"\])* '"' | '`' [^`]* '`'
+char     ::= Never

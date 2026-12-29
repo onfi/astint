@@ -1,0 +1,7 @@
+files    ::= '.ml' | '.mli'
+comment  ::= '(*' Inside* '*)'
+Inside   ::= '(*' Inside* '*)' | Double | Quoted | Char - '*)'
+string   ::= ('{' <i: [a-z_]*> '|') (Char - ('|' <i> '}'))* '|' <i> '}' | ('{%' [^|{}]* '|') (Char - '|}')* '|}' | '"' (Escape | [^"\])* '"'
+char     ::= Quoted
+word     ::= [A-Za-z_#x80-#xFF] ([A-Za-z0-9_'#x80-#xFF])*
+punct    ::= Symbol | '\' | '$' | "'" | '`'

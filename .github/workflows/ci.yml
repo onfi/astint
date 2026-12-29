@@ -1,0 +1,24 @@
+name: CI
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: cargo clippy --locked --profile quick --all-targets -- -D warnings
+      - run: cargo test --locked --profile quick
+      # Find out before a release, not during one
+      - if: runner.os == 'Linux'
+        run: .github/third-party-licenses.sh > /dev/null

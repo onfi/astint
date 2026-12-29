@@ -1,0 +1,7 @@
+extends  ::= 'solidity'
+files    ::= '.trigger' | '.cls' | '.apex'
+/* `.cls` is also LaTeX and Visual Basic 6 */
+only_if  ::= 'class ' | 'interface ' | 'enum ' | 'trigger '
+quiet_if ::= '\Provides' | '\Needs' | 'VERSION 1.0' | 'Attribute VB_'
+string   ::= "'" (Escape | [^'\#xA])* "'"
+punct    ::= Symbol | '"'

@@ -9,9 +9,13 @@ use std::sync::Arc;
 #[serde(deny_unknown_fields)]
 pub struct Adapter {
     pub name: String,
+    /// `*` means every file astint can read
     pub extensions: Vec<String>,
     /// Command of the real tool that fixes every rule here. `{files}` becomes the list of files.
     pub fix: Option<String>,
+    /// Decides the layout of the code, and says nothing about its contents
+    #[serde(default)]
+    pub formatter: bool,
     /// Extensions covered without an explicit `files` entry. Defaults to `extensions`
     pub base_extensions: Option<Vec<String>>,
     #[serde(default, rename = "source")]
@@ -64,6 +68,11 @@ pub struct Adapter {
 pub struct Source {
     pub files: Vec<String>,
     pub format: Format,
+    #[serde(default)]
+    pub search: Search,
+    /// For `search = "project"`: keys in the same file further up that hold settings for everything below
+    #[serde(default)]
+    pub inherit: Vec<String>,
     /// The key that holds the settings. Without it, the file is not a config
     pub root: Option<String>,
     /// When true, use `delegate_root` from a parent directory instead of this file
@@ -77,6 +86,19 @@ pub struct Source {
     pub follow_format: Option<Format>,
     /// Path to use when no `follow` key is present
     pub follow_default: Option<String>,
+}
+
+/// How to look for a config, from the directory of the checked file up to `/`.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Search {
+    /// All of them, up to one with `root: true`. The nearer one wins, and the rest of the others stays
+    #[default]
+    Cascade,
+    /// The first one with settings. For formatters: their command could not fix what comes from anywhere else
+    Nearest,
+    /// The first one, even without settings: it describes the project the file belongs to
+    Project,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -190,6 +212,8 @@ pub struct RuleDef {
     pub name: String,
     pub message: String,
     pub langs: Vec<String>,
+    /// In `.astint.toml`: only for files that match, written as in `.gitignore`
+    pub files: Vec<String>,
     pub severity: Option<String>,
     /// Like `Adapter::fix`, for this rule only
     pub fix: Option<String>,
@@ -209,6 +233,9 @@ pub struct RuleDef {
     pub not_after_text: Vec<String>,
     /// Drop the match if the last matched token, or the block after it, contains this word (or two, like `file =`)
     pub unless_contains: Vec<String>,
+    /// Drop the match if a comment starting with any of these comes before it in the same statement.
+    /// Annotations and modifiers in between do not matter.
+    pub unless_comment: Vec<String>,
     /// Report at the last matched token instead of the first
     pub report_last: bool,
     /// Drop the match if the file declares the same name

@@ -1,0 +1,18 @@
+/* A quote right after a value transposes it */
+files         ::= '.jl'
+comment       ::= '#=' (Equals | Char - '=#')* '=#' | '#' Line
+Equals        ::= '#=' (Equals | Char - '=#')* '=#'
+/* With a prefix, as in `r"…"`, there is no code inside */
+string        ::= (Prefix '"""') (Escape | Char - '"""')* '"""' | (Prefix '"') (Escape | [^"\])* '"'
+                | '"""' (interpolation | Escape | Char - '"""')* '"""' | '"' (interpolation | Escape | [^"\])* '"'
+                | '```' (interpolation | Escape | Char - '```')* '```' | '`' (interpolation | Escape | [^`\])* '`'
+Prefix        ::= [A-Za-z_] [A-Za-z0-9_]*
+interpolation ::= '$(' item* ')'
+char          ::= Quoted
+word          ::= [A-Za-z0-9_!#x80-#xFF]+ "'"*
+number        ::= Never
+group         ::= '(' item* Round | '[' item* Square | '{' item* Curly
+Round         ::= ')' "'"*
+Square        ::= ']' "'"*
+Curly         ::= '}' "'"*
+punct         ::= Symbol | '\' | '$' | "'"

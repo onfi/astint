@@ -1,0 +1,6 @@
+files    ::= '.zig' | '.zon'
+comment  ::= '//' Line
+/* A line of a multi-line string */
+raw      ::= '\\' Line
+string   ::= '"' (Escape | [^"\#xA])* '"'
+char     ::= Quoted

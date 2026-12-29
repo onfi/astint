@@ -1,5 +1,7 @@
 //! A shallow syntax tree shared by all languages. Nodes sit in one Vec in pre-order; `next` jumps to the sibling.
 
+use crate::lex::doc::DocStyle;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Lang {
     Js,
@@ -12,6 +14,8 @@ pub enum Lang {
     Python,
     Php,
     Ruby,
+    /// Signatures for Ruby
+    Rbs,
     Html,
     Css,
     Vue,
@@ -20,6 +24,10 @@ pub enum Lang {
     Toml,
     Groovy,
     Shell,
+    /// Described by a grammar in `languages/`, by its index
+    Grammar(u8),
+    /// Documentation inside a comment or a string. See [`Tree::doc`]
+    Doc,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -130,21 +138,47 @@ impl<'s> Tree<'s> {
         None
     }
 
-    /// The previous sibling, skipping whitespace and comments
-    pub fn prev_sig(&self, i: usize) -> Option<usize> {
+    /// The siblings before `i`, nearest first
+    pub fn preceding(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
         let parent = self.nodes[i].parent as usize;
         let mut c = i;
-        while c > parent + 1 {
-            // Climb from the preceding node until the parent matches: that is the previous sibling
-            c -= 1;
-            while self.nodes[c].parent as usize != parent {
-                c = self.nodes[c].parent as usize;
-            }
-            if !self.nodes[c].kind.is_trivia() {
-                return Some(c);
-            }
+        std::iter::from_fn(move || {
+            (c > parent + 1).then(|| {
+                // Climb from the preceding node until the parent matches: that is the previous sibling
+                c -= 1;
+                while self.nodes[c].parent as usize != parent {
+                    c = self.nodes[c].parent as usize;
+                }
+                c
+            })
+        })
+    }
+
+    /// The previous sibling, skipping whitespace and comments
+    pub fn prev_sig(&self, i: usize) -> Option<usize> {
+        self.preceding(i).find(|&c| !self.nodes[c].kind.is_trivia())
+    }
+
+    /// The documentation in a node, as a tree of its own: `/** … */` in Java and PHP, or a docstring in Python.
+    /// It is nested like HTML in ERB, but read only when asked for. Offsets start from the node.
+    /// `style` matters for docstrings only.
+    pub fn doc(&self, i: usize, style: DocStyle) -> Option<Tree<'s>> {
+        let n = &self.nodes[i];
+        let is_doc = match n.lang {
+            Lang::Java | Lang::Php => n.kind == Kind::Comment && self.text(i).starts_with(b"/**"),
+            Lang::Python => n.kind == Kind::String && self.starts_body(i),
+            _ => false,
+        };
+        is_doc.then(|| std::str::from_utf8(self.text(i)).ok().map(|t| crate::lex::doc::parse(t, n.lang, style)))?
+    }
+
+    /// Whether nothing but comments comes before `i` in the body of a function, a class or the file.
+    fn starts_body(&self, i: usize) -> bool {
+        match self.prev_sig(i) {
+            None => matches!(self.nodes[self.nodes[i].parent as usize].kind, Kind::Block | Kind::Root),
+            // `def f(): "…"`
+            Some(p) => self.text(p) == b":" && self.preceding(p).filter(|&c| self.nodes[c].kind != Kind::Space).take_while(|&c| self.nodes[c].kind != Kind::Newline).any(|c| self.text(c) == b"def"),
         }
-        None
     }
 
     pub fn stringify(&self) -> Vec<u8> {
@@ -170,6 +204,9 @@ impl<'s> Tree<'s> {
                 let _ = write!(s, " {:?}", String::from_utf8_lossy(self.text(i)));
             }
             s.push('\n');
+            for l in self.doc(i, DocStyle::default()).iter().flat_map(|t| t.dump().lines().skip(1).map(String::from).collect::<Vec<_>>()) {
+                let _ = writeln!(s, "{}{l}", "  ".repeat(d));
+            }
         }
         s
     }

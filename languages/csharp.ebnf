@@ -1,0 +1,12 @@
+files         ::= '.cs' | '.csx'
+preprocessor  ::= '#'
+raw           ::= '#' [#x9#x20]* ('if' | 'el' | 'end' | 'region' | 'define' | 'undef' | 'nullable' | 'pragma' | 'warning' | 'error' | 'line' | 'r ' | 'load' | '!' | ':') Line
+comment       ::= '//' Line | '/*' (Char - '*/')* '*/'
+string        ::= ('$'* <q: '"""' '"'*>) (Char - <q>)* <q>
+                | ('$@"' | '@$"') ('""' | '{{' | '}}' | interpolation | [^"{}])* '"'
+                | '$"' (Escape | '{{' | '}}' | interpolation | [^"\{}#xA])* '"'
+                | '@"' ('""' | [^"])* '"'
+                | '"' (Escape | [^"\#xA])* '"'
+interpolation ::= '{' ('\"' | item)* '}'
+char          ::= "'" (Escape | [^'\#xA])+ "'"
+punct         ::= Symbol | '\'

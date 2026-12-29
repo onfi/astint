@@ -1,0 +1,19 @@
+/* Standard SQL, PostgreSQL, Oracle and SQL Server */
+files        ::= '.sql' | '.psql' | '.pls' | '.pks' | '.pkb' | '.plsql' | '.pck' | '.ddl'
+alternatives ::= 'mysql'
+quiet_if     ::= '{{' | '{%' | '<%' | '${' | '<if' | '#{'
+comment      ::= '--' Line | '/*' (Char - '*/')* '*/'
+/* Remarks of SQL*Plus last until the end of the line */
+file         ::= Remark? item*
+newline      ::= #xA Remark?
+Remark       ::= [#x9#x20]* (('rem'i | 'prompt'i) - (('rem'i | 'prompt'i) W)) Line
+/* `''` inside a string reads as two strings in a row */
+string       ::= ('$' <t: [A-Za-z0-9_]*> '$') (Char - ('$' <t> '$'))* '$' <t> '$'
+               | ([qQ] "'[") (Char - "]'")* "]'" | ([qQ] "'{") (Char - "}'")* "}'" | ([qQ] "'(") (Char - ")'")* ")'" | ([qQ] "'<") (Char - ">'")* ">'"
+               | ([qQ] "'" <d: [^#x0-#x20]>) (Char - (<d> "'"))* <d> "'"
+               | ([eE] "'") (Escape | "''" | [^'\])* "'"
+               | "'" [^']* "'" | '"' [^"]* '"' | '`' [^`]* '`'
+/* `[name]` in SQL Server, `a[1]` in PostgreSQL */
+char         ::= '[' [^#x5B#x5D#xA]* ']'
+group        ::= '(' item* ')'
+punct        ::= Symbol | [#x5B#x5D{}\]

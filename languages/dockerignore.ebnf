@@ -1,0 +1,4 @@
+/* Unlike Git, Docker ignores spaces in front */
+extends  ::= 'gitignore'
+Entry    ::= space? (comment | tag)? space?
+tag      ::= punct? space? word

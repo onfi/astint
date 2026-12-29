@@ -6,6 +6,7 @@ skip_if_contains = ["@generated"]
 [[source]]
 files = ["Cargo.toml"]
 format = "toml"
+search = "project"
 root = "lints"
 delegate_if = "lints.workspace"
 delegate_root = "workspace.lints"

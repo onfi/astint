@@ -3,6 +3,7 @@
 # `lineSplit` is left out, because formatted code may still exceed it.
 name = "eclipse"
 extensions = ["java"]
+formatter = true
 fix = "./gradlew spotlessApply"
 always = true
 # Eclipse leaves a file untouched when it cannot read newer syntax such as `record`
@@ -12,6 +13,8 @@ default_exclude = ["build/"]
 [[source]]
 files = ["build.gradle"]
 format = "gradle"
+search = "project"
+inherit = ["allprojects", "subprojects"]
 root = "spotless.java"
 follow = ["eclipse.configFile"]
 follow_format = "xml-settings"

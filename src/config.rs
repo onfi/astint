@@ -1,6 +1,8 @@
 //! Finds configs, and decides which rules apply to each file.
 
-use crate::adapter::{self, Adapter, Format, Layers, OptionDef, PathStyle, PresetRule, RuleDef, Style};
+use crate::adapter::{self, Adapter, Format, Layers, OptionDef, PathStyle, PresetRule, RuleDef, Search, Style};
+use crate::lex::doc::DocStyle;
+use crate::own::Own;
 use crate::rule::{Active, RuleSet, Severity};
 use crate::{js_eval, modules, statics};
 use globset::GlobBuilder;
@@ -20,15 +22,19 @@ pub struct Unsupported {
 }
 
 /// The result for one file, shared by every file under the same conditions.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Resolved {
     pub rules: RuleSet,
     pub unsupported: Vec<Unsupported>,
     pub configs: Vec<PathBuf>,
+    /// Tools that skip a file containing any of these strings
+    skip_if_contains: Vec<(String, Vec<String>)>,
 }
 
 pub struct Loaded {
     adapter: usize,
+    /// Every file this came from
+    configs: Vec<PathBuf>,
     pub path: PathBuf,
     dir: PathBuf,
     value: Value,
@@ -38,7 +44,13 @@ pub struct Loaded {
     layers: Vec<Layer>,
 }
 
+/// Layers are tracked as the bits of a `u128`.
+const MAX_LAYERS: usize = 128;
+
+#[derive(Clone)]
 struct Layer {
+    /// Where its patterns start from
+    dir: PathBuf,
     /// None means every file
     files: Option<Vec<Glob>>,
     ignores: Vec<Glob>,
@@ -54,9 +66,9 @@ type LoadResult = Result<Option<Arc<Loaded>>, String>;
 /// (adapter, path, key to read)
 type LoadKey = (usize, PathBuf, Option<String>);
 type FoundConfigs = HashMap<PathBuf, LoadResult>;
-/// Results per extension and combination of layers
-type ResolvedSets = HashMap<(String, Vec<LayerKey>), Arc<Resolved>>;
-type LayerKey = (usize, u128, u128);
+/// Results per extension, `.astint.toml` files, presence of a linter, and combination of layers
+type ResolvedSets = HashMap<(String, usize, bool, Vec<LayerKey>), Arc<Resolved>>;
+type LayerKey = (usize, Option<(u128, u128)>);
 
 #[derive(Default)]
 struct Selected {
@@ -64,11 +76,26 @@ struct Selected {
     args: Vec<Value>,
 }
 
+/// The rules a real config says anything about, even if only to turn them off.
+enum Decided {
+    All,
+    Names(HashSet<String>),
+}
+
+impl Decided {
+    fn contains(&self, rule: &str) -> bool {
+        match self {
+            Decided::All => true,
+            Decided::Names(n) => n.contains(rule),
+        }
+    }
+}
+
 pub struct Resolver {
     adapters: Vec<Adapter>,
     default: usize,
     explicit: Option<Vec<Arc<Loaded>>>,
-    /// Per adapter: the nearest config seen from a directory
+    /// Per adapter: the config seen from a directory
     found: Vec<Mutex<FoundConfigs>>,
     /// Loaded configs. Each is read once, and different ones can load in parallel
     loads: Mutex<HashMap<LoadKey, Arc<OnceLock<LoadResult>>>>,
@@ -125,6 +152,22 @@ fn level(v: &Value) -> Option<Option<Severity>> {
     })
 }
 
+/// Splits the setting of a rule into its severity and arguments. The severity is None if it cannot be read.
+fn entry(v: &Value) -> (Option<Option<Severity>>, Vec<Value>) {
+    match v {
+        Value::Array(x) if x.first().is_some_and(|f| level(f).is_some()) => (level(&x[0]), x[1..].to_vec()),
+        Value::Object(o) if o.contains_key("$ref") => (None, vec![]),
+        Value::Object(o) => {
+            let mut o = o.clone();
+            let l = o.shift_remove("level").or_else(|| o.shift_remove("severity"));
+            o.shift_remove("priority");
+            let args = if o.is_empty() { vec![] } else { vec![Value::Object(o)] };
+            (l.map_or(Some(Some(Severity::Error)), |l| level(&l)), args)
+        }
+        v => (level(v), vec![]),
+    }
+}
+
 fn glob(p: &str) -> Option<Glob> {
     let (neg, p) = p.strip_prefix('!').map_or((false, p), |r| (true, r));
     let p = p.strip_prefix("./").unwrap_or(p);
@@ -147,7 +190,7 @@ impl Resolver {
         adapters.retain(|a| !extra.iter().any(|e| e.name == a.name));
         adapters.extend(extra);
         let default = adapters.iter().position(|a| a.name == adapter::DEFAULT).ok_or("the built-in default adapter is missing")?;
-        let found = adapters.iter().map(|_| Mutex::default()).collect();
+        let found = adapters.iter().map(|_| Default::default()).collect();
         // For a path like `config/checkstyle/checkstyle.xml`, look for the first directory
         let candidates = adapters.iter().flat_map(|a| &a.sources).flat_map(|s| &s.files).map(|f| f.split('/').next().unwrap_or(f).to_string()).collect();
         let mut r = Resolver { adapters, default, explicit: None, found, loads: Default::default(), candidates, listings: Default::default(), sets: Default::default() };
@@ -287,7 +330,7 @@ impl Resolver {
             }
         }
         let layers = build_layers(a.layers, &value, &mut ignores, path, &dir);
-        Loaded { adapter: i, path: path.into(), dir, value, ignores, ignore_regex, include, layers }
+        Loaded { adapter: i, configs: vec![path.into()], path: path.into(), dir, value, ignores, ignore_regex, include, layers }
     }
 
     /// Names directly under `dir` that can be configs.
@@ -308,112 +351,181 @@ impl Resolver {
         cell.get_or_init(|| self.load(i, s, path).map(|l| l.map(Arc::new))).clone()
     }
 
-    /// Returns the nearest config seen from `dir`.
-    fn nearest(&self, i: usize, dir: &Path) -> LoadResult {
+    /// Returns the config seen from `dir`.
+    fn find(&self, i: usize, dir: &Path) -> LoadResult {
         if let Some(c) = self.found[i].lock().unwrap().get(dir) {
             return c.clone();
         }
         let result = self.search(i, dir);
-        self.found[i].lock().unwrap().insert(dir.into(), result.clone());
-        result
+        // Results are compared by address later, so everyone must get the same one
+        self.found[i].lock().unwrap().entry(dir.into()).or_insert(result).clone()
+    }
+
+    fn exists(&self, dir: &Path, file: &str) -> bool {
+        self.listing(dir).contains(file.split('/').next().unwrap_or(file)) && dir.join(file).is_file()
     }
 
     fn search(&self, i: usize, dir: &Path) -> LoadResult {
-        let listing = self.listing(dir);
-        let exists = |f: &str| listing.contains(f.split('/').next().unwrap_or(f)) && dir.join(f).is_file();
         let sources = &self.adapters[i].sources;
+        let above = || dir.parent().map_or(Ok(None), |p| self.find(i, p));
         for s in sources {
-            for f in s.files.iter().filter(|f| exists(f)) {
-                if let Some(l) = self.load_once(i, s, &dir.join(f))? {
+            for f in s.files.iter().filter(|f| self.exists(dir, f)) {
+                let Some(own) = self.load_once(i, s, &dir.join(f))? else { continue };
+                if s.search != Search::Cascade || own.value.get("root") == Some(&json!(true)) {
+                    return Ok(Some(own));
+                }
+                return Ok(Some(above()?.map_or(own.clone(), |a| Arc::new(own.on_top_of(&a)))));
+            }
+        }
+        let project = sources.iter().filter(|s| s.search == Search::Project).find_map(|s| Some((s, s.files.iter().find(|f| self.exists(dir, f))?)));
+        let Some((s, file)) = project else { return above() };
+        // The project has no settings of its own, but one above may have some for everything below it
+        for d in dir.ancestors().skip(1).filter(|_| !s.inherit.is_empty()).filter(|d| self.exists(d, file)) {
+            for scope in &s.inherit {
+                let s = adapter::Source { root: s.root.as_ref().map(|r| format!("{scope}.{r}")), ..s.clone() };
+                if let Some(l) = self.load_once(i, &s, &d.join(file))? {
                     return Ok(Some(l));
                 }
             }
         }
-        if let Some(s) = sources.iter().find(|s| s.format == Format::Gradle)
-            && exists("build.gradle")
-        {
-            // A subproject inherits only what is inside `allprojects` or `subprojects` of a parent `build.gradle`
-            for d in dir.ancestors().skip(1).filter(|d| self.listing(d).contains("build.gradle")) {
-                for scope in ["allprojects", "subprojects"] {
-                    let s = adapter::Source { root: s.root.as_ref().map(|r| format!("{scope}.{r}")), ..s.clone() };
-                    if let Some(l) = self.load_once(i, &s, &d.join("build.gradle"))? {
-                        return Ok(Some(l));
-                    }
-                }
-            }
-            return Ok(None);
-        }
-        dir.parent().map_or(Ok(None), |p| self.nearest(i, p))
+        Ok(None)
+    }
+
+    /// The convention that Ruff checks docstrings against.
+    pub fn doc_style(&self, path: &Path) -> Option<(DocStyle, PathBuf)> {
+        let i = self.adapters.iter().position(|a| a.name == "ruff")?;
+        let l = match &self.explicit {
+            Some(l) => l.iter().find(|l| l.adapter == i).cloned()?,
+            None => self.find(i, path.parent()?).ok()??,
+        };
+        let v = ["lint.pydocstyle.convention", "pydocstyle.convention"].iter().find_map(|k| get(&l.value, k))?;
+        Some((serde_json::from_value(v.clone()).ok()?, l.path.clone()))
     }
 
     /// `path` must be absolute.
-    pub fn resolve(&self, path: &Path) -> Result<Arc<Resolved>, String> {
+    pub fn resolve(&self, path: &Path, own: &Arc<Own>) -> Result<Arc<Resolved>, String> {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
-        let covers = |i: usize| self.adapters[i].extensions.contains(&ext);
-        let loaded: Vec<Arc<Loaded>> = match &self.explicit {
-            Some(l) => l.iter().filter(|l| covers(l.adapter)).cloned().collect(),
-            None => {
-                let dir = path.parent().ok_or("no parent directory")?;
-                let mut list = Vec::new();
-                for i in (0..self.adapters.len()).filter(|&i| covers(i)) {
-                    list.extend(self.nearest(i, dir)?);
+        let covers = |i: usize| self.adapters[i].extensions.iter().any(|e| *e == ext || e == "*");
+        let off = |i: usize| own.verdict(&self.adapters[i].name, "") == Some(false);
+        let mut loaded = Vec::new();
+        // A tool that is turned off must not fail, but its config still says that the project has a linter
+        let mut linted = false;
+        if let Some(l) = &self.explicit {
+            loaded.extend(l.iter().filter(|l| covers(l.adapter)).cloned());
+        } else {
+            let dir = path.parent().ok_or("no parent directory")?;
+            for i in (0..self.adapters.len()).filter(|&i| covers(i)) {
+                match self.find(i, dir) {
+                    Ok(l) => loaded.extend(l),
+                    Err(_) if off(i) => linted |= !self.adapters[i].formatter,
+                    Err(e) => return Err(e),
                 }
-                list
             }
-        };
-        let mut key = Vec::new();
-        let mut used = Vec::new();
-        for l in &loaded {
-            let (applied, unsure) = match self.layers_for(l, path, &ext) {
-                Some(x) => x,
-                None => continue,
-            };
-            key.push((Arc::as_ptr(l) as usize, applied, unsure));
-            used.push((l, applied, unsure));
         }
-        // A file excluded by an existing config does not fall back to the built-in defaults
-        if loaded.is_empty() {
-            key.push((0, 0, 0));
-        }
-        let key = (ext, key);
+        // None: the real tool does not cover this file
+        let used: Vec<_> = loaded.iter().map(|l| (l, self.layers_for(l, path, &ext))).collect();
+        // Without a linter, the built-in checks fill in. A file excluded by an existing config stays excluded
+        linted |= used.iter().any(|(l, bits)| bits.is_none() || !self.adapters[l.adapter].formatter);
+        let key = used.iter().map(|(l, bits)| (Arc::as_ptr(l) as usize, *bits)).collect();
+        let key = (ext.clone(), Arc::as_ptr(own) as usize, linted, key);
         let mut sets = self.sets.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(r) = sets.get(&key) {
             return Ok(r.clone());
         }
         let mut rules = Vec::new();
         let mut unsupported = Vec::new();
-        if loaded.is_empty() {
+        if !linted {
             self.select(self.default, &Value::Null, &[], &[], (path, path), &mut rules, &mut unsupported);
         }
-        for (l, applied, unsure) in &used {
-            let pick = |bits: u128| l.layers.iter().enumerate().filter(|(i, _)| bits >> i & 1 == 1).map(|(_, x)| &x.value).collect::<Vec<_>>();
-            self.select(l.adapter, &l.value, &pick(*applied), &pick(*unsure), (&l.path, &l.dir), &mut rules, &mut unsupported);
+        let mut decided = Vec::new();
+        for (l, bits) in &used {
+            let d = match bits {
+                Some((applied, unsure)) => {
+                    let pick = |bits: u128| l.layers.iter().enumerate().filter(|(i, _)| *i < MAX_LAYERS && bits >> i & 1 == 1).map(|(_, x)| &x.value).collect::<Vec<_>>();
+                    self.select(l.adapter, &l.value, &pick(*applied), &pick(*unsure), (&l.path, &l.dir), &mut rules, &mut unsupported)
+                }
+                None => Decided::All,
+            };
+            decided.push((*l, d));
         }
+        rules.retain(|r| own.verdict(&r.tool, &r.def.name) != Some(false));
+        self.add_own(own, &ext, &decided, &mut rules, &mut unsupported)?;
         rules.retain(|r| !r.is_noop());
         let mut suppress = FxHashMap::default();
-        for a in &self.adapters {
-            if rules.iter().any(|r| r.tool == a.name) {
-                suppress.insert(a.name.clone(), a.suppress.clone());
-            }
+        let mut skip_if_contains = Vec::new();
+        for a in self.adapters.iter().filter(|a| rules.iter().any(|r| r.tool == a.name)) {
+            suppress.insert(a.name.clone(), a.suppress.clone());
+            skip_if_contains.push((a.name.clone(), a.skip_if_contains.clone()));
         }
         unsupported.dedup();
         let r = Arc::new(Resolved {
             rules: RuleSet::new(rules, suppress),
             unsupported,
-            configs: used.iter().map(|u| u.0.path.clone()).collect(),
+            configs: used.iter().filter(|u| u.1.is_some()).flat_map(|u| u.0.configs.clone()).chain(own.files.iter().map(|f| f.path.clone())).collect(),
+            skip_if_contains,
         });
         sets.insert(key, r.clone());
         Ok(r)
     }
 
-    /// Tools that skip this file because of its contents
-    pub fn skipped_tools(&self, resolved: &Resolved, src: &[u8]) -> Vec<&str> {
-        self.adapters
-            .iter()
-            .filter(|a| resolved.rules.suppress.contains_key(&a.name))
-            .filter(|a| a.skip_if_contains.iter().any(|t| memchr::memmem::find(src, t.as_bytes()).is_some()))
-            .map(|a| a.name.as_str())
-            .collect()
+    /// Adds what `.astint.toml` asks for, except where a real config already decides.
+    fn add_own(&self, own: &Own, ext: &str, decided: &[(&Arc<Loaded>, Decided)], rules: &mut Vec<Active>, unsupported: &mut Vec<Unsupported>) -> Result<(), String> {
+        let position = |tool: &str| self.adapters.iter().position(|a| a.name == tool);
+        if let Some((tool, file)) = own.tools().find(|(t, _)| position(t).is_none()) {
+            return Err(format!("{}: there is no tool named `{tool}`", file.display()));
+        }
+        let formatter = decided.iter().map(|(l, _)| l).find(|l| self.adapters[l.adapter].formatter && own.verdict(&self.adapters[l.adapter].name, "") != Some(false));
+        for (key, value, file) in own.enabled() {
+            let fail = |e: String| format!("{}: `{key}`: {e}", file.display());
+            let (tool, name) = key.split_once('/').unwrap();
+            let i = position(tool).unwrap();
+            let a = &self.adapters[i];
+            if !a.rules.iter().any(|r| r.name == name) {
+                return Err(fail("astint does not have this rule".into()));
+            }
+            let (Some(severity), args) = entry(value) else { return Err(fail("cannot read this setting".into())) };
+            // The built-in checks may already have it
+            if !a.extensions.iter().any(|e| e == ext || e == "*") || (i == self.default && rules.iter().any(|r| r.tool == tool && r.def.name == name)) {
+                continue;
+            }
+            let mut skip = |by: &Loaded| unsupported.push(Unsupported { tool: tool.into(), rule: name.into(), reason: format!("{} decides this, not {}", by.path.display(), file.display()) });
+            if let Some((l, _)) = decided.iter().find(|(l, d)| l.adapter == i && d.contains(name)) {
+                skip(l);
+                continue;
+            }
+            // What the real tool keeps next to its rules, such as `tabWidth`, is written as an argument here
+            let from_settings = |k: &str| a.rules.iter().filter(|r| r.name == name).any(|r| r.options.values().flat_map(|o| &o.from).chain(r.accept.keys()).chain(r.only_if.keys()).any(|f| f == k));
+            let mut settings = Map::new();
+            let mut rest = Vec::new();
+            for x in args {
+                let Value::Object(o) = x else {
+                    rest.push(x);
+                    continue;
+                };
+                let (s, o): (Map<_, _>, Map<_, _>) = o.into_iter().partition(|(k, _)| from_settings(k));
+                settings.extend(s);
+                if !o.is_empty() {
+                    rest.push(Value::Object(o));
+                }
+            }
+            let settings = Value::Object(settings);
+            let mut added = Vec::new();
+            let mut error = None;
+            let sel = Selected { severity, args: rest };
+            activate(a, name, &sel, &Settings { value: &settings, unknown: false, origin: file }, false, file.parent().unwrap(), &mut added, &mut |e| error = Some(e));
+            if let Some(e) = error {
+                return Err(fail(e));
+            }
+            match formatter {
+                Some(l) if added.iter().any(Active::is_layout) => skip(l),
+                _ => rules.extend(added),
+            }
+        }
+        let added = own.rules()?;
+        // Redefining a built-in check replaces it
+        rules.retain(|r| r.tool != adapter::DEFAULT || !added.iter().any(|o| o.def.name == r.def.name));
+        rules.extend(added);
+        Ok(())
     }
 
     /// Returns bit sets of the layers that apply, and of those that may apply. None if the file is not covered.
@@ -438,7 +550,8 @@ impl Resolver {
         }
         let mut covered = a.base_extensions.as_ref().unwrap_or(&a.extensions).iter().any(|e| e == ext);
         let (mut applied, mut unsure) = (0, 0);
-        for (i, y) in l.layers.iter().enumerate().take(128) {
+        for (i, y) in l.layers.iter().enumerate().take(MAX_LAYERS) {
+            let rel = path.strip_prefix(&y.dir).unwrap_or(path);
             if y.unsure {
                 unsure |= 1 << i;
                 continue;
@@ -454,19 +567,22 @@ impl Resolver {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn select(&self, i: usize, root: &Value, layers: &[&Value], unsure: &[&Value], (origin, dir): (&Path, &Path), rules: &mut Vec<Active>, unsupported: &mut Vec<Unsupported>) {
+    fn select(&self, i: usize, root: &Value, layers: &[&Value], unsure: &[&Value], (origin, dir): (&Path, &Path), rules: &mut Vec<Active>, unsupported: &mut Vec<Unsupported>) -> Decided {
         let a = &self.adapters[i];
         let mut skip = |rule: &str, reason: &str| {
             unsupported.push(Unsupported { tool: a.name.clone(), rule: rule.into(), reason: reason.into() });
         };
         if let Some(k) = a.disable_if.iter().find(|p| truthy(get(root, p))) {
-            return skip("*", &format!("`{k}` is set, so the result would differ from the real tool"));
+            skip("*", &format!("`{k}` is set, so the result would differ from the real tool"));
+            return Decided::All;
         }
         if let Some(e) = a.include.iter().find(|e| get(root, &e.path).is_some_and(has_reference)) {
-            return skip("*", &format!("cannot tell statically which files `{}` covers", e.path));
+            skip("*", &format!("cannot tell statically which files `{}` covers", e.path));
+            return Decided::All;
         }
         if root.get("finder").is_some_and(has_reference) {
-            return skip("*", "cannot tell statically which files the Finder covers");
+            skip("*", "cannot tell statically which files the Finder covers");
+            return Decided::All;
         }
         // Settings from the config, with each layer's overrides on top
         let mut settings = root.clone();
@@ -483,20 +599,10 @@ impl Resolver {
         let mut state: HashMap<String, Selected> = HashMap::new();
         let mut dropped: HashMap<String, String> = HashMap::new();
         let mut inherited = false;
+        let mut turned_off = HashSet::new();
         let names = || a.rules.iter().map(|r| r.name.clone());
         let mut apply = |name: String, v: &Value, state: &mut HashMap<String, Selected>, dropped: &mut HashMap<String, String>| {
-            let (lv, args) = match v {
-                Value::Array(x) if x.first().is_some_and(|f| level(f).is_some()) => (level(&x[0]), x[1..].to_vec()),
-                Value::Object(o) if o.contains_key("$ref") => (None, vec![]),
-                Value::Object(o) => {
-                    let mut o = o.clone();
-                    let l = o.shift_remove("level").or_else(|| o.shift_remove("severity"));
-                    o.shift_remove("priority");
-                    let args = if o.is_empty() { vec![] } else { vec![Value::Object(o)] };
-                    (l.map_or(Some(Some(Severity::Error)), |l| level(&l)), args)
-                }
-                v => (level(v), vec![]),
-            };
+            let (lv, args) = entry(v);
             on.insert(name.clone(), Value::Null);
             let Some(lv) = lv else {
                 dropped.insert(name, "its setting depends on something only known at run time".into());
@@ -543,6 +649,7 @@ impl Resolver {
                             }
                         }
                         for n in &p.off {
+                            turned_off.insert(n.clone());
                             if let Some(s) = state.get_mut(n) {
                                 s.severity = None;
                             }
@@ -591,6 +698,9 @@ impl Resolver {
             let ign = list(Style::Prefix, &a.disable);
             let best = |set: &[String], n: &str| set.iter().filter_map(|c| if c == "ALL" { Some(0) } else { n.starts_with(c.as_str()).then_some(c.len()) }).max();
             for n in names() {
+                if best(&ign, &n).is_some() {
+                    turned_off.insert(n.clone());
+                }
                 if let Some(s) = best(&sel, &n)
                     && best(&ign, &n).is_none_or(|i| s > i)
                 {
@@ -612,11 +722,13 @@ impl Resolver {
             }
         }
         for d in list(Style::List, &a.disable) {
-            for (n, s) in state.iter_mut() {
-                // `suppressed` holds regexes; everything else is a prefix of the name
-                if d == *n || d.starts_with(&format!("{n}.")) || Regex::new(&d).is_ok_and(|r| d.contains(['*', '|', '^']) && r.is_match(n)) {
+            // `suppressed` holds regexes; everything else is a prefix of the name
+            let regex = Regex::new(&d).ok().filter(|_| d.contains(['*', '|', '^']));
+            for n in names().filter(|n| d == *n || d.starts_with(&format!("{n}.")) || regex.as_ref().is_some_and(|r| r.is_match(n))) {
+                if let Some(s) = state.get_mut(&n) {
                     s.severity = None;
                 }
+                turned_off.insert(n);
             }
         }
         for u in &a.uncertain {
@@ -628,6 +740,8 @@ impl Resolver {
             }
         }
 
+        let decided = on.keys().cloned().chain(dropped.keys().cloned()).chain(turned_off).collect();
+        let ctx = Settings { value: &settings, unknown: settings_unknown, origin };
         for (name, _) in on {
             let Some(sel) = state.remove(&name) else {
                 // Rules astint never supported do not matter, even with an unknown value
@@ -636,41 +750,72 @@ impl Resolver {
                 }
                 continue;
             };
-            let Some(severity) = sel.severity else { continue };
             let mut skip = |reason: String| {
                 let u = Unsupported { tool: a.name.clone(), rule: name.clone(), reason };
                 if !unsupported.contains(&u) {
                     unsupported.push(u);
                 }
             };
-            if let Some(r) = dropped.get(&name) {
-                skip(r.clone());
-                continue;
-            }
-            let defs: Vec<_> = a.rules.iter().filter(|r| r.name == name).collect();
-            if defs.is_empty() {
-                skip("not supported by astint".into());
-            }
-            for def in defs {
-                // When a rule behaves differently depending on its arguments, use the matching definition
-                if def.only_if.iter().any(|(k, allowed)| {
-                    let v = if k.starts_with('@') { argument(&sel.args, k) } else { get(&settings, k) };
-                    !allowed.contains(&v.map_or(json!("unset"), Value::clone))
-                }) {
-                    continue;
-                }
-                if inherited && sel.args.is_empty() && !def.options.is_empty() {
-                    skip("its options may come from a preset that cannot be read".into());
-                    continue;
-                }
-                let ctx = Settings { value: &settings, unknown: settings_unknown, origin };
-                let severity = def.severity.as_ref().and_then(|s| level(&json!(s)).flatten()).map_or(severity, |s| s.min(severity));
-                match options(def, &sel.args, &ctx).and_then(|o| Active::new(&a.name, severity, def.clone(), o, dir)) {
-                    Ok(r) => rules.push(r),
-                    Err(e) => skip(e),
-                }
+            match dropped.get(&name) {
+                Some(r) if sel.severity.is_some() => skip(r.clone()),
+                _ => activate(a, &name, &sel, &ctx, inherited, dir, rules, &mut skip),
             }
         }
+        Decided::Names(decided)
+    }
+}
+
+/// Turns a selected rule into the checks that implement it.
+#[allow(clippy::too_many_arguments)]
+fn activate(a: &Adapter, name: &str, sel: &Selected, ctx: &Settings, inherited: bool, dir: &Path, rules: &mut Vec<Active>, skip: &mut dyn FnMut(String)) {
+    let Some(severity) = sel.severity else { return };
+    let defs: Vec<_> = a.rules.iter().filter(|r| r.name == name).collect();
+    if defs.is_empty() {
+        skip("not supported by astint".into());
+    }
+    for def in defs {
+        // When a rule behaves differently depending on its arguments, use the matching definition
+        if def.only_if.iter().any(|(k, allowed)| {
+            let v = if k.starts_with('@') { argument(&sel.args, k) } else { get(ctx.value, k) };
+            !allowed.contains(&v.map_or(json!("unset"), Value::clone))
+        }) {
+            continue;
+        }
+        if inherited && sel.args.is_empty() && !def.options.is_empty() {
+            skip("its options may come from a preset that cannot be read".into());
+            continue;
+        }
+        let severity = def.severity.as_ref().and_then(|s| level(&json!(s)).flatten()).map_or(severity, |s| s.min(severity));
+        match options(def, &sel.args, ctx).and_then(|o| Active::new(&a.name, severity, def.clone(), o, dir)) {
+            Ok(r) => rules.push(r),
+            Err(e) => skip(e),
+        }
+    }
+}
+
+impl Loaded {
+    /// Puts this config on top of one further up.
+    fn on_top_of(&self, above: &Loaded) -> Loaded {
+        let both = |a: &[Gitignore], b: &[Gitignore]| a.iter().chain(b).cloned().collect();
+        Loaded {
+            adapter: self.adapter,
+            configs: self.configs.iter().chain(&above.configs).cloned().collect(),
+            path: self.path.clone(),
+            dir: self.dir.clone(),
+            value: merge(above.value.clone(), self.value.clone()),
+            ignores: both(&above.ignores, &self.ignores),
+            ignore_regex: above.ignore_regex.iter().chain(&self.ignore_regex).cloned().collect(),
+            include: self.include.clone(),
+            // If there are too many, those furthest away have the least to say
+            layers: above.layers.iter().skip((above.layers.len() + self.layers.len()).saturating_sub(MAX_LAYERS)).chain(&self.layers).cloned().collect(),
+        }
+    }
+}
+
+impl Resolved {
+    /// Tools that skip this file because of its contents
+    pub(crate) fn skipped_tools(&self, src: &[u8]) -> Vec<&str> {
+        self.skip_if_contains.iter().filter(|(_, l)| l.iter().any(|t| memchr::memmem::find(src, t.as_bytes()).is_some())).map(|(n, _)| n.as_str()).collect()
     }
 }
 
@@ -896,6 +1041,7 @@ fn build_layers(kind: Layers, value: &Value, ignores: &mut Vec<Gitignore>, path:
         let i = ex.as_ref().map(|f| compile(&f.1));
         let unsure = nested_and || files.as_ref().is_some_and(|f| f.0) || ex.as_ref().is_some_and(|f| f.0) || matches!(f, Some(None)) || matches!(i, Some(None));
         out.push(Layer {
+            dir: dir.into(),
             specific: files.as_ref().is_some_and(|f| f.1.iter().any(|p| !p.ends_with('*'))),
             files: f.flatten(),
             ignores: i.flatten().unwrap_or_default(),

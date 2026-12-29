@@ -1,33 +1,164 @@
-use astint::{Fix, Input, Linter, Options, Outcome, Report, Severity, adapter, walk};
+mod agent;
+mod setup;
+
+use agent::Agent;
+use astint::{DocStyle, Fix, Input, Level, Linter, Options, Outcome, Report, Severity, adapter, walk};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
+use clap_complete::Shell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-const HELP: &str = "\
-astint - a fast gate that reads the linter config you already have
+const LONG_ABOUT: &str = "\
+Fail fast, as an agent: a syntax check for every edit, in milliseconds.
 
-Usage:
-  astint [options] <file|dir>...
-  astint [options] --files-from <list>
-  astint [options] --stdin-filename <path> < content
-  astint config <file>            show which rules apply, and which do not and why
+Reads the linter configs you already have, and prints nothing when there is nothing to fix.";
 
-Prints nothing when there is nothing to fix.
+const EXAMPLES: &str = "\
+Examples:
+  astint .                      check a directory, following .gitignore
+  astint src/a.ts b.py          check files
+  astint --summary ~/src        counts per repository
+  astint config src/a.ts        which rules apply, and which do not and why
+  astint install claude-code    tell the agent about broken syntax right after an edit
+  astint install git            check every commit on this machine
 
-Options:
-  --config [<tool>=]<path>        config to use (repeatable); default: search from each file upwards
-  --adapter <path>                extra adapter definition (repeatable)
-  --files-from <list>             file with one path per line, or NUL-separated; `-` for stdin
-  --stdin-filename <path>         check stdin as if it were this file
-  --error-on-warnings             exit with 1 for warnings too
-  --summary                       print counts per repository instead of each problem
+Exit codes:
+  0  clean    1  problems found    2  syntax errors    3  could not finish checking
 
-Directories are searched according to .gitignore. node_modules, hidden directories
-(except .github and the like), *.min.js and *.min.css are skipped.
+A file or directory named like a command needs a path: ./config";
 
-Exit codes: 0 = clean  1 = problems found  2 = syntax errors  3 = could not finish checking";
+#[derive(Parser)]
+#[command(name = "astint", version, about = "Fail fast, as an agent: a syntax check for every edit, in milliseconds", long_about = LONG_ABOUT, after_help = EXAMPLES)]
+#[command(args_conflicts_with_subcommands = true, arg_required_else_help = true, disable_help_subcommand = true, max_term_width = 100)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Cmd>,
+    #[command(flatten)]
+    check: Check,
+}
+
+#[derive(clap::Args)]
+struct Check {
+    /// Files or directories to check
+    #[arg(value_name = "PATH", value_hint = ValueHint::AnyPath)]
+    paths: Vec<PathBuf>,
+    /// Config of a real linter to use, instead of searching from each file upwards. Repeatable
+    #[arg(long, value_name = "[TOOL=]PATH", value_hint = ValueHint::FilePath)]
+    config: Vec<String>,
+    /// Extra adapter definition, to support another linter. Repeatable
+    #[arg(long, value_name = "PATH", value_hint = ValueHint::FilePath)]
+    adapter: Vec<PathBuf>,
+    /// Read the paths from a file, one per line or NUL-separated. `-` for stdin
+    #[arg(long, value_name = "LIST", value_hint = ValueHint::FilePath)]
+    files_from: Option<PathBuf>,
+    /// Check stdin as if it were this file
+    #[arg(long, value_name = "PATH", value_hint = ValueHint::FilePath)]
+    stdin_filename: Option<PathBuf>,
+    /// Exit with 1 for warnings too
+    #[arg(long)]
+    error_on_warnings: bool,
+    /// Print counts per repository instead of each problem
+    #[arg(long)]
+    summary: bool,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Show which rules apply to a file, and which do not and why
+    Config {
+        #[arg(required = true, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        files: Vec<PathBuf>,
+        /// Config of a real linter to use, instead of searching from each file upwards. Repeatable
+        #[arg(long, value_name = "[TOOL=]PATH", value_hint = ValueHint::FilePath)]
+        config: Vec<String>,
+        /// Extra adapter definition. Repeatable
+        #[arg(long, value_name = "PATH", value_hint = ValueHint::FilePath)]
+        adapter: Vec<PathBuf>,
+    },
+    /// Put astint in the path, once for every repository on this machine
+    Install {
+        #[arg(value_enum, required = true, value_name = "TARGET")]
+        targets: Vec<Target>,
+    },
+    /// Take it away again
+    Uninstall {
+        #[arg(value_enum, required = true, value_name = "TARGET")]
+        targets: Vec<Target>,
+    },
+    /// Show or change how strict the hooks are in this repository
+    Level {
+        #[arg(value_enum)]
+        level: Option<LevelArg>,
+    },
+    /// Print a completion script for your shell
+    #[command(after_help = COMPLETIONS)]
+    Completions {
+        #[arg(value_enum)]
+        shell: Shell,
+    },
+    /// Called by the hooks themselves
+    #[command(hide = true)]
+    Hook {
+        #[command(subcommand)]
+        target: HookTarget,
+    },
+}
+
+#[derive(Subcommand)]
+enum HookTarget {
+    /// Reads the staged files from stdin, and prints only what must stop the commit
+    Git,
+    #[command(flatten)]
+    Agent(Agent),
+}
+
+const COMPLETIONS: &str = "\
+Examples:
+  bash  astint completions bash > ~/.local/share/bash-completion/completions/astint
+  zsh   astint completions zsh > ~/.zfunc/_astint      (with ~/.zfunc in your fpath)
+  fish  astint completions fish > ~/.config/fish/completions/astint.fish";
+
+#[derive(ValueEnum, Clone, Copy)]
+enum Target {
+    /// Tell Claude Code about broken syntax right after an edit
+    ClaudeCode,
+    /// The same for Codex
+    Codex,
+    /// The same for Cursor
+    Cursor,
+    /// The same for GitHub Copilot CLI
+    Copilot,
+    /// The same for Antigravity
+    Antigravity,
+    /// Check the staged files on every `git commit`
+    Git,
+}
+
+impl Target {
+    fn agent(self) -> Option<Agent> {
+        Some(match self {
+            Target::ClaudeCode => Agent::ClaudeCode,
+            Target::Codex => Agent::Codex,
+            Target::Cursor => Agent::Cursor,
+            Target::Copilot => Agent::Copilot,
+            Target::Antigravity => Agent::Antigravity,
+            Target::Git => return None,
+        })
+    }
+}
+
+#[derive(ValueEnum, Clone, Copy)]
+enum LevelArg {
+    /// Stop for anything there is to fix (default)
+    All,
+    /// Stop only for broken syntax
+    Syntax,
+    /// Do not check at all
+    Off,
+}
 
 /// File names on Unix are not always valid text.
 #[cfg(unix)]
@@ -44,93 +175,69 @@ fn path_from_bytes(b: &[u8]) -> PathBuf {
 struct Args {
     options: Options,
     inputs: Vec<Input>,
-    strict: bool,
-    show_config: bool,
-    summary: bool,
     roots: Vec<PathBuf>,
+    strict: bool,
+    summary: bool,
 }
 
-fn parse_args() -> Result<Option<Args>, String> {
-    let mut a = Args { options: Options::default(), inputs: vec![], strict: false, show_config: false, summary: false, roots: vec![] };
-    let (mut stdin_name, mut list) = (None, None);
-    let mut files: Vec<PathBuf> = Vec::new();
-    let mut it = std::env::args_os().skip(1).enumerate();
-    let mut only_files = false;
-    while let Some((i, arg)) = it.next() {
-        let s = arg.to_string_lossy().into_owned();
-        if only_files || !s.starts_with('-') {
-            if i == 0 && s == "config" {
-                a.show_config = true;
-            } else {
-                files.push(arg.into());
-            }
-            continue;
+fn options(configs: Vec<String>, adapters: Vec<PathBuf>) -> Result<Options, String> {
+    let read = |p: PathBuf| {
+        let fail = |e: String| format!("{}: {e}", p.display());
+        adapter::parse(&std::fs::read_to_string(&p).map_err(|e| fail(e.to_string()))?).map_err(fail)
+    };
+    let split = |c: String| match c.split_once('=') {
+        Some((t, p)) => (Some(t.into()), p.into()),
+        None => (None, c.into()),
+    };
+    Ok(Options { configs: configs.into_iter().map(split).collect(), adapters: adapters.into_iter().map(read).collect::<Result<_, _>>()? })
+}
+
+fn split_paths(text: &[u8]) -> Vec<PathBuf> {
+    let sep = if text.contains(&0) { 0 } else { b'\n' };
+    text.split(|&b| b == sep).map(|f| f.strip_suffix(b"\r").unwrap_or(f)).filter(|f| !f.is_empty()).map(path_from_bytes).collect()
+}
+
+fn read_stdin() -> Result<Vec<u8>, String> {
+    let mut b = Vec::new();
+    std::io::stdin().read_to_end(&mut b).map_err(|e| e.to_string())?;
+    Ok(b)
+}
+
+impl Check {
+    fn prepare(self) -> Result<Args, String> {
+        let mut paths = self.paths;
+        if let Some(l) = self.files_from {
+            let text = if l == Path::new("-") { read_stdin()? } else { std::fs::read(&l).map_err(|e| format!("{}: {e}", l.display()))? };
+            paths.extend(split_paths(&text));
         }
-        let (flag, inline) = match s.split_once('=') {
-            Some((f, v)) if f.starts_with("--") => (f.to_string(), Some(v.to_string())),
-            _ => (s, None),
-        };
-        let mut value = || inline.clone().or_else(|| it.next().map(|v| v.1.to_string_lossy().into_owned())).ok_or(format!("{flag} needs a value"));
-        match flag.as_str() {
-            "--" => only_files = true,
-            "-h" | "--help" => {
-                println!("{HELP}");
-                return Ok(None);
-            }
-            "-V" | "--version" => {
-                println!("astint {}", env!("CARGO_PKG_VERSION"));
-                return Ok(None);
-            }
-            "--config" => {
-                let v = value()?;
-                a.options.configs.push(match v.split_once('=') {
-                    Some((t, p)) => (Some(t.into()), p.into()),
-                    None => (None, v.into()),
-                });
-            }
-            "--adapter" => {
-                let p = value()?;
-                let t = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;
-                a.options.adapters.push(adapter::parse(&t).map_err(|e| format!("{p}: {e}"))?);
-            }
-            "--files-from" => list = Some(value()?),
-            "--stdin-filename" => stdin_name = Some(value()?),
-            "--error-on-warnings" => a.strict = true,
-            "--summary" => a.summary = true,
-            f => return Err(format!("unknown option `{f}`")),
+        let (dirs, mut files): (Vec<_>, Vec<_>) = paths.into_iter().partition(|f| f.is_dir());
+        // `./` in front of every path would only add noise
+        let dirs: Vec<_> = dirs.into_iter().map(|d| if d == Path::new(".") { PathBuf::new() } else { d }).collect();
+        files.extend(walk::files(&dirs));
+        let mut inputs: Vec<_> = files.into_iter().map(|path| Input { path, content: None }).collect();
+        if let Some(path) = self.stdin_filename {
+            inputs.push(Input { path, content: Some(read_stdin()?) });
         }
+        Ok(Args { options: options(self.config, self.adapter)?, inputs, roots: dirs, strict: self.error_on_warnings, summary: self.summary })
     }
-    if let Some(l) = list {
-        let text = if l == "-" {
-            let mut b = Vec::new();
-            std::io::stdin().read_to_end(&mut b).map_err(|e| e.to_string())?;
-            b
-        } else {
-            std::fs::read(&l).map_err(|e| format!("{l}: {e}"))?
-        };
-        let sep = if text.contains(&0) { 0 } else { b'\n' };
-        files.extend(text.split(|&b| b == sep).map(|f| f.strip_suffix(b"\r").unwrap_or(f)).filter(|f| !f.is_empty()).map(path_from_bytes));
-    }
-    let (dirs, mut files): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| !a.show_config && f.is_dir());
-    // `./` in front of every path would only add noise
-    let dirs: Vec<_> = dirs.into_iter().map(|d| if d == Path::new(".") { PathBuf::new() } else { d }).collect();
-    files.extend(walk::files(&dirs));
-    a.roots = dirs;
-    a.inputs = files.into_iter().map(|path| Input { path, ..Default::default() }).collect();
-    if let Some(n) = stdin_name {
-        let mut b = Vec::new();
-        std::io::stdin().read_to_end(&mut b).map_err(|e| e.to_string())?;
-        a.inputs.push(Input { path: n.into(), content: Some(b) });
-    }
-    Ok(Some(a))
 }
 
 fn show_config(linter: &Linter, path: &Path) -> Result<(), String> {
+    if let Some(p) = linter.excluded(path)? {
+        println!("not checked: excluded in {}", p.display());
+        return Ok(());
+    }
     let r = linter.resolve(path)?;
     println!("config:");
     match r.configs.len() {
         0 => println!("  none (built-in defaults, or an excluded file)"),
         _ => r.configs.iter().for_each(|c| println!("  {}", c.display())),
+    }
+    if path.extension().is_some_and(|e| e == "py" || e == "pyi") && linter.uses_docs(path) {
+        let (style, file) = linter.doc_style(path)?;
+        let from = file.map_or("nothing says otherwise".into(), |f| f.display().to_string());
+        let note = if style == DocStyle::Pep257 { ", which does not say how to write parameters" } else { "" };
+        println!("docstrings: {}{note} ({from})", format!("{style:?}").to_lowercase());
     }
     println!("active rules:");
     for a in &r.rules.rules {
@@ -211,28 +318,61 @@ fn fix_command(fix: &Fix, files: &BTreeSet<PathBuf>) -> String {
 }
 
 fn run() -> Result<u8, String> {
-    let Some(args) = parse_args()? else { return Ok(0) };
-    let linter = Linter::new(args.options)?;
-    if args.show_config {
-        for i in &args.inputs {
-            show_config(&linter, &i.path)?;
+    let cli = match Cli::try_parse() {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = e.print();
+            // Exit code 2 means a syntax error here, not wrong usage
+            return Ok(if e.use_stderr() { 3 } else { 0 });
         }
-        return Ok(0);
-    }
-    let mut code = 0;
-    let mut out = BufWriter::new(std::io::stdout().lock());
-    let mut failures = BTreeSet::new();
-    let mut fixes: BTreeMap<(std::cmp::Reverse<Severity>, Arc<Fix>), BTreeSet<PathBuf>> = BTreeMap::new();
+    };
+    let args = match cli.command {
+        None => cli.check.prepare()?,
+        Some(Cmd::Config { files, config, adapter }) => {
+            let linter = Linter::new(options(config, adapter)?)?;
+            return files.iter().try_for_each(|f| show_config(&linter, f)).map(|_| 0);
+        }
+        Some(Cmd::Install { targets }) => return targets.iter().try_for_each(|t| t.agent().map_or_else(setup::install_git, Agent::install)).map(|_| 0),
+        Some(Cmd::Uninstall { targets }) => return targets.iter().try_for_each(|t| t.agent().map_or_else(setup::uninstall_git, Agent::uninstall)).map(|_| 0),
+        Some(Cmd::Level { level }) => {
+            let name = level.and_then(|l| l.to_possible_value());
+            return setup::level(name.as_ref().map(|n| n.get_name())).map(|_| 0);
+        }
+        Some(Cmd::Completions { shell }) => {
+            clap_complete::generate(shell, &mut Cli::command(), "astint", &mut std::io::stdout());
+            return Ok(0);
+        }
+        Some(Cmd::Hook { target: HookTarget::Agent(a) }) => return a.hook(),
+        Some(Cmd::Hook { target: HookTarget::Git }) => return git_hook(),
+    };
+    let linter = Linter::new(args.options)?;
     let reports = linter.run(args.inputs);
+    let mut out = BufWriter::new(std::io::stdout().lock());
     if args.summary {
         summarize(&mut out, &reports, &args.roots);
     }
+    let (code, failures) = print(&mut out, &reports, args.strict, args.summary);
+    let _ = out.flush();
+    for f in failures.iter().filter(|_| !args.summary) {
+        eprintln!("astint: {f}");
+    }
+    if args.summary && !failures.is_empty() {
+        eprintln!("astint: {} files or configs could not be checked (run without --summary for details)", failures.len());
+    }
+    Ok(code)
+}
+
+/// Returns the exit code, and what could not be checked.
+fn print(out: &mut impl Write, reports: &[Report], strict: bool, quiet: bool) -> (u8, BTreeSet<String>) {
+    let mut code = 0;
+    let mut failures = BTreeSet::new();
+    let mut fixes: BTreeMap<(std::cmp::Reverse<Severity>, Arc<Fix>), BTreeSet<PathBuf>> = BTreeMap::new();
     for r in reports {
         let p = r.path.display();
-        let c = match r.outcome {
+        let c = match &r.outcome {
             Outcome::Clean | Outcome::Skipped => 0,
             Outcome::Violations(ds) => {
-                for d in ds.iter().filter(|_| !args.summary) {
+                for d in ds.iter().filter(|_| !quiet) {
                     // The real tool fixes these on its own, so one command replaces the whole list
                     if let Some(f) = &d.fix {
                         fixes.entry((std::cmp::Reverse(d.severity), f.clone())).or_default().insert(r.path.clone());
@@ -241,10 +381,10 @@ fn run() -> Result<u8, String> {
                     let s = if d.severity == Severity::Error { "error" } else { "warn" };
                     let _ = writeln!(out, "{p}:{}:{}: {s}[{}] {}", d.line, d.column, d.rule, d.message);
                 }
-                (args.strict || ds.iter().any(|d| d.severity == Severity::Error)) as u8
+                (strict || ds.iter().any(|d| d.severity == Severity::Error)) as u8
             }
             Outcome::SyntaxError { line, column, message } => {
-                if !args.summary {
+                if !quiet {
                     let _ = writeln!(out, "{p}:{line}:{column}: error[syntax] {message}");
                 }
                 2
@@ -254,7 +394,7 @@ fn run() -> Result<u8, String> {
                 if r.resolved.is_some() {
                     failures.insert(format!("{p}: {e}"));
                 } else {
-                    failures.insert(e);
+                    failures.insert(e.clone());
                 }
                 3
             }
@@ -266,14 +406,34 @@ fn run() -> Result<u8, String> {
         let s = if severity.0 == Severity::Error { "error" } else { "warn" };
         let _ = writeln!(out, "{s}[fix] {n} file{} can be fixed by running:\n  {}", if n == 1 { "" } else { "s" }, fix_command(fix, files));
     }
-    let _ = out.flush();
-    for f in failures.iter().filter(|_| !args.summary) {
-        eprintln!("astint: {f}");
+    (code, failures)
+}
+
+/// A commit stops only for what someone can fix right now. A file or config astint cannot read is no reason.
+fn git_hook() -> Result<u8, String> {
+    let linter = Linter::new(Options::default())?;
+    let inputs = split_paths(&read_stdin()?).into_iter().map(|path| Input { path, content: None }).collect();
+    let mut reports = linter.run(inputs);
+    for r in &mut reports {
+        if let Outcome::Violations(ds) = &mut r.outcome {
+            setup::keep_changed(&r.path, ds);
+        }
     }
-    if args.summary && !failures.is_empty() {
-        eprintln!("astint: {} files or configs could not be checked (run without --summary for details)", failures.len());
+    let here = setup::git_level(Path::new("."));
+    reports.retain(|r| {
+        let level = here.or_else(|| linter.level(&r.path).ok().flatten()).unwrap_or(Level::All);
+        match r.outcome {
+            Outcome::SyntaxError { .. } => level != Level::Off,
+            Outcome::Violations(_) => level == Level::All,
+            _ => false,
+        }
+    });
+    let mut text = Vec::new();
+    if print(&mut text, &reports, false, false).0 == 0 {
+        return Ok(0);
     }
-    Ok(code)
+    let _ = std::io::stdout().write_all(&text);
+    Ok(1)
 }
 
 fn main() -> ExitCode {

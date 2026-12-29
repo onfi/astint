@@ -1,0 +1,154 @@
+/* Java, after the grammar for ANTLR: https://github.com/antlr/grammars-v4/tree/master/java/java
+   (BSD-3-Clause, Copyright (c) Terence Parr, Sam Harwell, Ivan Kochurkin, Michał Lorek)
+   That one accepts more than Java. This one is as strict as `javac` turned out to be in tests, and also covers what is newer. */
+
+skip        ::= [#x9#xA#xC#xD#x20] | '//' [^#xA#xD]* | '/*' (char - '*/')* '*/' | #xEF #xBB #xBF | #x1A
+
+char        ::= [#x0-#x7F] | [#xC0-#xFF] [#x80-#xBF]* | [#x80-#xBF]
+hex         ::= [0-9A-Fa-f]
+unicode     ::= '\' 'u'+ hex hex hex hex
+letter      ::= [A-Za-z_$#x80-#xFF] | unicode
+keyword     ::= ('abstract' | 'assert' | 'boolean' | 'break' | 'byte' | 'case' | 'catch' | 'char' | 'class' | 'const' | 'continue' | 'default' | 'double' | 'do' | 'else' | 'enum' | 'extends' | 'false' | 'finally' | 'final' | 'float' | 'for' | 'goto' | 'if' | 'implements' | 'import' | 'instanceof' | 'interface' | 'int' | 'long' | 'native' | 'new' | 'null' | 'package' | 'private' | 'protected' | 'public' | 'return' | 'short' | 'static' | 'strictfp' | 'super' | 'switch' | 'synchronized' | 'this' | 'throws' | 'throw' | 'transient' | 'true' | 'try' | 'void' | 'volatile' | 'while') ('' - (letter | [0-9]))
+identifier  ::= (letter (letter | [0-9])*) - keyword
+digits      ::= [0-9] ('_'* [0-9])*
+hex_digits  ::= hex ('_'* hex)*
+exponent    ::= [eE] [+-]? digits
+number      ::= '0' [xX] (hex_digits ('.' hex_digits?)? | '.' hex_digits) [pP] [+-]? digits [fFdD]?
+              | '0' [xX] hex_digits [lL]? | '0' [bB] [01] ('_'* [01])* [lL]?
+              | (digits '.' digits? | '.' digits) exponent? [fFdD]? | digits (exponent [fFdD]? | [fFdD])
+              | '0' '_'* [0-7] ('_'* [0-7])* [lL]? | ('0' | [1-9] ('_'* [0-9])*) [lL]?
+escape      ::= '\' 'u005c'? ([bstnfr"'\] | [0-3] [0-7] [0-7] | [0-7] [0-7]?) | unicode
+char_lit    ::= "'" (escape | char - ['\#xA#xD]) "'"
+string_lit  ::= '"""' [#x9#xC#x20]* #xD? #xA (escape | '\' #xD? #xA | (char - '\') - '"""')* '"""' | '"' (escape | [^"\#xA#xD])* '"'
+non_sealed  ::= 'non-sealed'
+/* One `>` at a time, as `>>` may close two lists */
+close       ::= [>]
+
+file        ::= PackageDeclaration? (ImportDeclaration | ';')* (ModuleDeclaration | ClassBodyDeclaration*) End
+PackageDeclaration ::= Annotation* 'package' QualifiedName ';'
+ImportDeclaration ::= 'import' 'static'? QualifiedName ('.' '*')? ';' | 'import' 'module' QualifiedName ';'
+QualifiedName ::= identifier ('.' identifier)*
+
+ModuleDeclaration ::= Annotation* 'open'? 'module' QualifiedName '{' ModuleDirective* '}'
+ModuleDirective ::= 'requires' ('transitive' | 'static')* QualifiedName ';' | ('exports' | 'opens') QualifiedName ('to' QualifiedName (',' QualifiedName)*)? ';'
+              | 'uses' QualifiedName ';' | 'provides' QualifiedName 'with' QualifiedName (',' QualifiedName)* ';'
+
+TypeDeclaration ::= ClassDeclaration | EnumDeclaration | InterfaceDeclaration | AnnotationTypeDeclaration | RecordDeclaration
+Modifier    ::= Annotation | 'public' | 'protected' | 'private' | 'static' | 'abstract' | 'final' | 'strictfp' | 'sealed' | non_sealed | 'native' | 'synchronized' | 'transient' | 'volatile' | 'default'
+VariableModifier ::= 'final' | Annotation
+ClassDeclaration ::= Modifier* 'class' identifier TypeParameters? ('extends' TypeType)? ('implements' TypeList)? ('permits' TypeList)? ClassBody
+TypeParameters ::= '<' TypeParameter (',' TypeParameter)* close
+TypeParameter ::= Annotation* identifier ('extends' TypeBound)?
+TypeBound   ::= TypeType ('&' TypeType)*
+EnumDeclaration ::= Modifier* 'enum' identifier ('implements' TypeList)? '{' EnumConstants? ','? EnumBodyDeclarations? '}'
+EnumConstants ::= EnumConstant (',' EnumConstant)*
+EnumConstant ::= Annotation* identifier Arguments? ClassBody?
+EnumBodyDeclarations ::= ';' ClassBodyDeclaration*
+InterfaceDeclaration ::= Modifier* 'interface' identifier TypeParameters? ('extends' TypeList)? ('permits' TypeList)? ClassBody
+AnnotationTypeDeclaration ::= Modifier* '@' 'interface' identifier ClassBody
+RecordDeclaration ::= Modifier* 'record' identifier TypeParameters? RecordHeader ('implements' TypeList)? RecordBody
+RecordHeader ::= '(' (RecordComponent (',' RecordComponent)*)? ')'
+RecordComponent ::= Modifier* TypeType (Annotation* '...')? identifier
+RecordBody  ::= '{' (ClassBodyDeclaration | CompactConstructorDeclaration)* '}'
+
+ClassBody   ::= '{' ClassBodyDeclaration* '}'
+ClassBodyDeclaration ::= ';' | 'static'? Block | TypeDeclaration | MethodDeclaration | FieldDeclaration | ConstructorDeclaration
+/* This includes the methods of interfaces and annotations */
+MethodDeclaration ::= Modifier* TypeParameters? TypeTypeOrVoid identifier FormalParameters Dims? Throws? DefaultValue? MethodBody
+TypeTypeOrVoid ::= TypeType | Annotation* 'void'
+MethodBody  ::= Block | ';'
+DefaultValue ::= 'default' AnnotationValue
+ConstructorDeclaration ::= Modifier* TypeParameters? identifier FormalParameters Throws? Block
+CompactConstructorDeclaration ::= Modifier* identifier Block
+FieldDeclaration ::= Modifier* TypeType VariableDeclarators ';'
+Throws      ::= 'throws' TypeList
+VariableDeclarators ::= VariableDeclarator (',' VariableDeclarator)*
+VariableDeclarator ::= VariableDeclaratorId ('=' VariableInitializer)?
+VariableDeclaratorId ::= identifier Dims?
+VariableInitializer ::= ArrayInitializer | Expression
+ArrayInitializer ::= '{' (VariableInitializer (',' VariableInitializer)*)? ','? '}'
+FormalParameters ::= '(' ((ReceiverParameter | FormalParameter) (',' FormalParameter)*)? ')'
+ReceiverParameter ::= VariableModifier* TypeType (identifier '.')* 'this'
+FormalParameter ::= VariableModifier* TypeType (Annotation* '...')? VariableDeclaratorId
+
+Annotation  ::= '@' QualifiedName ('(' (AnnotationFieldValue (',' AnnotationFieldValue)*)? ')')?
+AnnotationFieldValue ::= AnnotationValue | identifier '=' AnnotationValue
+AnnotationValue ::= TernaryExpression | Annotation | '{' (AnnotationValue (',' AnnotationValue)*)? ','? '}'
+
+TypeList    ::= TypeType (',' TypeType)*
+TypeType    ::= Annotation* (ClassType | PrimitiveType) Dims?
+PrimitiveType ::= 'boolean' | 'char' | 'byte' | 'short' | 'int' | 'long' | 'float' | 'double'
+ClassType   ::= identifier TypeArguments? ('.' Annotation* identifier TypeArguments?)*
+Dims        ::= (Annotation* '[' ']')+
+TypeArguments ::= '<' TypeArgument (',' TypeArgument)* close
+TypeArgument ::= TypeType | Annotation* '?' (('extends' | 'super') TypeType)?
+NonWildcardTypeArguments ::= '<' TypeList close
+
+Block       ::= '{' BlockStatement* '}'
+BlockStatement ::= LocalVariableDeclaration ';' | TypeDeclaration | Statement
+LocalVariableDeclaration ::= VariableModifier* TypeType VariableDeclarators
+Statement   ::= Block | ';' | AssertStatement | IfStatement | ForStatement | WhileStatement | DoStatement | TryStatement | SwitchExpression | SynchronizedStatement
+              | ReturnStatement | ThrowStatement | BreakStatement | ContinueStatement | YieldStatement | StatementExpression ';' | LabeledStatement
+AssertStatement ::= 'assert' Expression (':' Expression)? ';'
+IfStatement ::= 'if' ParExpression Statement ('else' Statement)?
+WhileStatement ::= 'while' ParExpression Statement
+DoStatement ::= 'do' Statement 'while' ParExpression ';'
+SynchronizedStatement ::= 'synchronized' ParExpression Block
+ReturnStatement ::= 'return' Expression? ';'
+ThrowStatement ::= 'throw' Expression ';'
+BreakStatement ::= 'break' identifier? ';'
+ContinueStatement ::= 'continue' identifier? ';'
+YieldStatement ::= 'yield' Expression ';'
+LabeledStatement ::= identifier ':' Statement
+ParExpression ::= '(' Expression ')'
+ForStatement ::= 'for' '(' ForControl ')' Statement
+ForControl  ::= EnhancedForControl | ForInit? ';' Expression? ';' StatementExpressions?
+ForInit     ::= LocalVariableDeclaration | StatementExpressions
+EnhancedForControl ::= VariableModifier* TypeType VariableDeclaratorId ':' Expression
+TryStatement ::= 'try' Block (CatchClause+ FinallyBlock? | FinallyBlock) | 'try' ResourceSpecification Block CatchClause* FinallyBlock?
+CatchClause ::= 'catch' '(' VariableModifier* CatchType VariableDeclaratorId ')' Block
+CatchType   ::= TypeType ('|' TypeType)*
+FinallyBlock ::= 'finally' Block
+ResourceSpecification ::= '(' Resource (';' Resource)* ';'? ')'
+Resource    ::= VariableModifier* TypeType VariableDeclaratorId '=' Expression | Member
+/* `a + b;` is not a statement */
+StatementExpression ::= Member assign_op Expression | ('++' | '--') UnaryExpression | Member ('++' | '--') | Call | 'new' ClassCreator
+StatementExpressions ::= StatementExpression (',' StatementExpression)*
+
+SwitchExpression ::= 'switch' ParExpression '{' (SwitchLabeledRule* | SwitchBlockStatementGroup*) '}'
+SwitchLabeledRule ::= SwitchLabel '->' (Block | ThrowStatement | Expression ';')
+SwitchBlockStatementGroup ::= SwitchLabel ':' BlockStatement*
+SwitchLabel ::= 'case' CaseLabel (',' CaseLabel)* Guard? | 'default'
+CaseLabel   ::= TernaryExpression | Pattern | 'default'
+Guard       ::= 'when' TernaryExpression
+Pattern     ::= VariableModifier* TypeType identifier | TypeType '(' (ComponentPattern (',' ComponentPattern)*)? ')'
+ComponentPattern ::= Pattern | '_'
+
+Expression  ::= LambdaExpression | TernaryExpression (assign_op Expression)?
+assign_op   ::= '=' | '+=' | '-=' | '*=' | '/=' | '&=' | '|=' | '^=' | '>>=' | '>>>=' | '<<=' | '%='
+LambdaExpression ::= LambdaParameters '->' (Expression | Block)
+LambdaParameters ::= identifier | '(' (FormalParameter (',' FormalParameter)*)? ')' | '(' identifier (',' identifier)* ')'
+TernaryExpression ::= BinaryExpression ('?' Expression ':' (LambdaExpression | TernaryExpression))?
+/* The order of operators makes no difference to what is correct */
+BinaryExpression ::= UnaryExpression (binary_op UnaryExpression | 'instanceof' (Pattern | VariableModifier* TypeType))*
+binary_op   ::= '*' | '/' | '%' | '+' | '-' | '<<' | '>>>' | '>>' | '<=' | '>=' | '<' | '>' | '==' | '!=' | '&&' | '||' | '&' | '^' | '|'
+UnaryExpression ::= ('+' | '-' | '++' | '--') UnaryExpression | UnsignedExpression
+/* `(a) - b` is no cast, but `(int) - b` is */
+UnsignedExpression ::= ('~' | '!') UnaryExpression | CastExpression | Member ('++' | '--')*
+CastExpression ::= '(' Annotation* PrimitiveType Dims? ')' UnaryExpression | '(' TypeType ('&' TypeType)* ')' (LambdaExpression | UnsignedExpression)
+
+/* What can be followed by a `.`, and those of them that do something */
+Member      ::= Primary | Call | 'new' Creator | Member '[' Expression ']' | Member '.' (identifier | 'this') | (Member '.')? 'super' '.' identifier | MethodReference
+Primary     ::= '(' Expression ')' | 'this' | Literal | identifier | TypeTypeOrVoid '.' 'class' | SwitchExpression
+Literal     ::= number | char_lit | string_lit | 'true' | 'false' | 'null'
+Call        ::= NonWildcardTypeArguments? (identifier | 'this' | 'super') Arguments | Member '.' NonWildcardTypeArguments? (identifier | 'super') Arguments
+              | (Member '.')? 'super' '.' NonWildcardTypeArguments? identifier Arguments | Member '.' 'new' InnerCreator
+MethodReference ::= (Member | TypeType | (Member '.')? 'super') '::' TypeArguments? (identifier | 'new')
+Arguments   ::= '(' (Expression (',' Expression)*)? ')'
+Creator     ::= ClassCreator | Annotation* CreatedName ArrayCreatorRest
+ClassCreator ::= NonWildcardTypeArguments? Annotation* CreatedName ClassCreatorRest
+CreatedName ::= identifier TypeArgumentsOrDiamond? ('.' Annotation* identifier TypeArgumentsOrDiamond?)* | PrimitiveType
+InnerCreator ::= NonWildcardTypeArguments? Annotation* identifier TypeArgumentsOrDiamond? ClassCreatorRest
+TypeArgumentsOrDiamond ::= '<' close | TypeArguments
+ClassCreatorRest ::= Arguments ClassBody?
+ArrayCreatorRest ::= Dims ArrayInitializer | (Annotation* '[' Expression ']')+ Dims?

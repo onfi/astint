@@ -1,0 +1,13 @@
+files         ::= '.scala' | '.sc' | '.sbt'
+raw           ::= '#!' Line
+comment       ::= '//' Line | '/*' (Nested | Char - '*/')* '*/'
+/* Only strings with a prefix, such as `s"…"`, contain code */
+string        ::= (Prefix '"""') ('$$' | interpolation | '"' - ('"""' - '""""') | [^"])* '"""'
+                | (Prefix '"') ('$$' | interpolation | Escape | [^"\#xA])* '"'
+                | '"""' ('"' - ('"""' - '""""') | [^"])* '"""'
+                | '"' (Escape | [^"\#xA])* '"'
+Prefix        ::= [A-Za-z_] [A-Za-z0-9_]*
+interpolation ::= '${' item* '}'
+char          ::= Quoted
+word          ::= W+ | '`' [^`#xA]+ '`'
+punct         ::= Symbol | "'" | '\'

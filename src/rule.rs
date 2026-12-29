@@ -34,6 +34,10 @@ pub struct Diagnostic {
     pub message: String,
     /// Set when the real tool can fix this without anyone thinking about it
     pub fix: Option<Arc<Fix>>,
+    /// From a `[[rule]]` or `[[pair]]` in `.astint.toml`
+    pub own: bool,
+    /// The lines of the declaration this is about
+    pub about: (usize, usize),
 }
 
 #[derive(Clone, Debug)]
@@ -68,11 +72,19 @@ pub struct Active {
     pub severity: Severity,
     pub def: Arc<RuleDef>,
     pub options: Map<String, Value>,
+    /// From a `[[rule]]` in `.astint.toml`
+    pub own: bool,
     fix: Option<Arc<Fix>>,
     check: Check,
 }
 
-fn lang_name(l: Lang) -> &'static str {
+/// Whether `langs` in a rule can contain this.
+pub fn is_lang(name: &str) -> bool {
+    use Lang::*;
+    [Js, Ts, VueExpr, Java, Rust, Go, Python, Php, Ruby, Rbs, Html, Css, Vue, Json, Yaml, Toml, Groovy, Shell].into_iter().any(|l| lang_name(l) == name) || crate::lex::grammar::index(name).is_some()
+}
+
+pub fn lang_name(l: Lang) -> &'static str {
     match l {
         Lang::Js => "js",
         Lang::Ts => "ts",
@@ -83,6 +95,7 @@ fn lang_name(l: Lang) -> &'static str {
         Lang::Python => "python",
         Lang::Php => "php",
         Lang::Ruby => "ruby",
+        Lang::Rbs => "rbs",
         Lang::Html => "html",
         Lang::Css => "css",
         Lang::Vue => "vue",
@@ -91,6 +104,8 @@ fn lang_name(l: Lang) -> &'static str {
         Lang::Toml => "toml",
         Lang::Groovy => "groovy",
         Lang::Shell => "shell",
+        Lang::Doc => "doc",
+        Lang::Grammar(l) => crate::lex::grammar::LANGUAGES[l as usize].name,
     }
 }
 
@@ -164,7 +179,12 @@ impl Active {
             Some(other) => return Err(format!("there is no check named `{other}`")),
         };
         let fix = def.fix.as_ref().map(|c| Arc::new(Fix { command: c.clone(), dir: dir.into() }));
-        Ok(Active { tool: tool.into(), severity, def, options, fix, check })
+        Ok(Active { tool: tool.into(), severity, def, options, own: false, fix, check })
+    }
+
+    /// Whether this is about layout, which a formatter decides if there is one.
+    pub fn is_layout(&self) -> bool {
+        !matches!(self.check, Check::Pattern(_) | Check::ConflictMarker | Check::PhpClosingTag)
     }
 
     /// Some tools use 0 for "no limit".
@@ -405,6 +425,8 @@ impl RuleSet {
                 rule: format!("{}/{}", a.tool, a.def.name),
                 message: h.message.unwrap_or_else(|| a.def.message.clone()),
                 fix: a.fix.clone(),
+                own: a.own,
+                about: (line + 1, line + 1),
             });
         }
         out.sort_by(|a, b| (a.offset, &a.rule).cmp(&(b.offset, &b.rule)));
@@ -830,6 +852,13 @@ fn applies(tree: &Tree, a: &Active, i: usize, p: &Pattern) -> Option<usize> {
             })
         });
         if found(end) || block.is_some_and(found) {
+            return None;
+        }
+    }
+    if !def.unless_comment.is_empty() {
+        let ends_statement = |&c: &usize| tree.text(c) == b";" || tree.nodes[c].kind == Kind::Block || (tree.nodes[c].kind == Kind::Group && tree.src[tree.nodes[c].start as usize] == b'{');
+        let mut comments = tree.preceding(i).take_while(|c| !ends_statement(c)).filter(|&c| tree.nodes[c].kind == Kind::Comment);
+        if comments.any(|c| def.unless_comment.iter().any(|t| tree.text(c).starts_with(t.as_bytes()))) {
             return None;
         }
     }

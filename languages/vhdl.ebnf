@@ -1,0 +1,5 @@
+extends  ::= 'ada'
+files    ::= '.vhd' | '.vhdl'
+comment  ::= '--' Line | '/*' (Char - '*/')* '*/'
+group    ::= '(' item* ')' | '[' item* ']' | '{' item* '}'
+raw      ::= '\' [^\#xA]* '\' | '`' Line

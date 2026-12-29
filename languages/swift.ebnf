@@ -1,0 +1,15 @@
+files         ::= '.swift'
+raw           ::= '#!' Line | (<h: '#'+> '/') (Char - ('/' <h>))* '/' <h> | '/' (Escape | [^*/\)#x20#x9#xA]) (Escape | '[' (Escape | [^#x5D\#xA])* ']' | [^/\#xA])* '/'
+comment       ::= '//' Line | '/*' (Nested | Char - '*/')* '*/'
+string        ::= (<h: '#'+> '"""') (Char - ('"""' <h>))* '"""' <h>
+                | (<h: '#'+> '"') (Char - ('"' <h>))* '"' <h>
+                | '"""' (interpolation | Escape | Char - '"""')* '"""'
+                | '"' (interpolation | Escape | [^"\#xA])* '"'
+interpolation ::= '\(' item* ')'
+/* A regex can only be where a value starts */
+item          ::= AfterLine | newline | space | comment | string | Shebang | AfterOperator | group | number | word | punct
+Shebang       ::= raw - '/'
+AfterLine     ::= newline space? raw
+AfterOperator ::= [=,:] [#x20]* raw
+group         ::= '(' raw? item* ')' | '[' raw? item* ']' | '{' item* '}'
+punct         ::= Symbol | "`" | '\'

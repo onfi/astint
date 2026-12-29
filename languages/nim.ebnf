@@ -1,0 +1,7 @@
+files    ::= '.nim' | '.nims' | '.nimble'
+comment  ::= '##[' (Boxes | Char - ']##')* ']##' | '#[' (Boxes | Char - ']#')* ']#' | '#' Line
+Boxes    ::= '#[' (Boxes | Char - ']#')* ']#'
+string   ::= (Prefix? '"""') ('"' - ('"""' - '""""') | [^"])* '"""' | (Prefix '"') ('""' | [^"#xA])* '"' | '"' (Escape | [^"\#xA])* '"'
+Prefix   ::= [A-Za-z_] [A-Za-z0-9_]*
+char     ::= Quoted
+punct    ::= Symbol | '\' | "'" | '`' | '$'

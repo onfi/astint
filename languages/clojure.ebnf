@@ -1,0 +1,7 @@
+files    ::= '.clj' | '.cljs' | '.cljc' | '.edn' | '.bb'
+comment  ::= ';' Line | '#!' Line
+string   ::= '"' (Escape | [^"\])* '"'
+/* The character `\(` */
+char     ::= '\' (W+ | Char)
+punct    ::= Symbol | "'" | '`'
+word     ::= [A-Za-z0-9_$*+!?<>=.#x80-#xFF] [A-Za-z0-9_$*+!?<>='./:#&#x80-#xFF-]*

@@ -1,0 +1,8 @@
+files         ::= '.abap'
+/* `*` at the start of a line is a comment, and so is everything after `"` */
+file          ::= space? Star? item*
+newline       ::= #xA Star?
+Star          ::= '*' Line
+comment       ::= '"' Line
+string        ::= "'" [^'#xA]* "'" | '`' [^`#xA]* '`' | '|' ('\' Char | interpolation | [^|\{}])* '|'
+interpolation ::= '{' item* '}'

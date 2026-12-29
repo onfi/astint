@@ -1,0 +1,6 @@
+/* Delphi and Free Pascal */
+files    ::= '.pas' | '.dpr' | '.lpr' | '.dpk'
+comment  ::= '//' Line | '{' [^}]* '}' | '(*' (Char - '*)')* '*)'
+string   ::= ("'''" [#x20#x9]* #xD? #xA) (Char - "'''")* "'''" | "'" [^'#xA]* "'"
+group    ::= '(' item* ')' | '[' item* ']'
+punct    ::= Symbol

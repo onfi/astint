@@ -1,0 +1,12 @@
+files        ::= '.hs' | '.hsc'
+alternatives ::= 'haskell_quasi'
+quiet_if     ::= '#def' | '#{'
+preprocessor ::= '#'
+raw          ::= '#' [#x20]* ('if' | 'el' | 'endif' | 'define' | 'undef' | 'include' | 'error' | 'warning' | 'line' | '!') ('\' #xA | [^#xA])*
+/* `-->` is an operator */
+comment      ::= ('--' '-'*) - ('--' '-'* [!#$%&*+./<=>?@\^|~:]) Line | '{-' (Braces | Char - '-}')* '-}'
+Braces       ::= '{-' (Braces | Char - '-}')* '-}'
+string       ::= '"""' (Escape | Char - '"""')* '"""' | '"' ('\' [#x9-#xD#x20]+ '\' | Escape | [^"\#xA])* '"'
+char         ::= Quoted
+word         ::= [A-Za-z_#x80-#xFF] ([A-Za-z0-9_'#x80-#xFF])*
+punct        ::= Symbol | '\' | '$' | "'" | '`'

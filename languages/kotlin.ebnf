@@ -1,0 +1,9 @@
+files         ::= '.kt' | '.kts'
+raw           ::= '#!' Line
+comment       ::= '//' Line | '/*' (Nested | Char - '*/')* '*/'
+/* `""""` at the end is a quote, then the end */
+string        ::= ('$$' '$'* '"""') ('"' - ('"""' - '""""') | [^"])* '"""' | ('$$' '$'* '"') (Escape | [^"\#xA])* '"'
+                | '"""' (interpolation | '"' - ('"""' - '""""') | [^"])* '"""' | '"' (interpolation | Escape | [^"\#xA])* '"'
+interpolation ::= '${' item* '}'
+char          ::= Quoted
+word          ::= W+ | '`' [^`#xA]+ '`'

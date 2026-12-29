@@ -1,0 +1,5 @@
+files         ::= '.tf' | '.tfvars' | '.hcl' | '.tofu'
+comment       ::= '#' Line | '//' Line | '/*' (Char - '*/')* '*/'
+string        ::= ('<<' '-'? <t: [A-Za-z_] [A-Za-z0-9_-]*>) (Char - Heredoc)* Heredoc | '"' ('$${' | '%%{' | interpolation | Escape | [^"\#xA])* '"'
+Heredoc       ::= #xA [#x9#x20]* <t> - (<t> [A-Za-z0-9_-])
+interpolation ::= ('${' | '%{') item* '}'

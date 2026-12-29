@@ -1,0 +1,176 @@
+/* Python, after its official grammar: https://github.com/python/cpython/blob/3.14/Grammar/python.gram (PSF-2.0, Copyright (c) Python Software Foundation)
+   It is shortened where the order of alternatives and look-ahead only serve to pick one, and where rules only build the tree.
+   `Newline`, `Indent` and `Dedent` come from the layout. Line breaks inside brackets are only space. */
+
+skip        ::= [#x9#xC#xD#x20] | '#' [^#xA]* | '\' #xD? #xA | #xEF #xBB #xBF
+char        ::= [#x0-#x7F] | [#xC0-#xFF] [#x80-#xBF]* | [#x80-#xBF]
+word        ::= [A-Za-z0-9_#x80-#xFF]
+keyword     ::= ('False' | 'None' | 'True' | 'and' | 'assert' | 'async' | 'as' | 'await' | 'break' | 'class' | 'continue' | 'def' | 'del' | 'elif' | 'else' | 'except' | 'finally' | 'for' | 'from' | 'global' | 'if' | 'import' | 'in' | 'is' | 'lambda' | 'nonlocal' | 'not' | 'or' | 'pass' | 'raise' | 'return' | 'try' | 'while' | 'with' | 'yield') ('' - word)
+name        ::= ([A-Za-z_#x80-#xFF] word*) - keyword
+digits      ::= [0-9] ('_'? [0-9])*
+number      ::= '0' [xX] ('_'? [0-9A-Fa-f])+ | '0' [oO] ('_'? [0-7])+ | '0' [bB] ('_'? [01])+
+              | (digits '.' digits? | '.' digits) ([eE] [+-]? digits)? [jJ]? | digits [eE] [+-]? digits [jJ]? | digits [jJ] | [1-9] ('_'? [0-9])* | '0' ('_'? '0')*
+prefix      ::= ([rR] [bB]? | [bB] [rR]? | [uU])?
+string      ::= prefix ('"""' ('\' char | char - '"""')* '"""' | "'''" ('\' char | char - "'''")* "'''" | '"' ('\' #xD #xA | '\' char | [^"\#xA])* '"' | "'" ('\' #xD #xA | '\' char | [^'\#xA])* "'")
+
+/* Strings with expressions inside, one set for each kind of quotes: `head` ends with the first `{`,
+   `next` goes from a `}` to another `{`, and `tail` from a `}` to the end. A format, from `:` on, can have expressions too.
+   `[}] [}]` is not written `'}}'`, which would make it an operator that wins over `}`. */
+f           ::= [fFtT] [rR]? | [rR] [fFtT]
+escape      ::= '\N{' [^}]* '}' | '\' #xD #xA | '\' (char - [{}]) | '\' | [{] [{] | [}] [}]
+text_one    ::= (escape | [^"{}\#xA])*
+plain_one   ::= f '"' text_one '"'
+head_one    ::= f '"' text_one '{'
+next_one    ::= '}' text_one '{'
+tail_one    ::= '}' text_one '"'
+format_one  ::= ':' [^"{}#xA]* '{'
+more_one    ::= '}' [^"{}#xA]* '{'
+close_one   ::= ':' [^"{}#xA]* ('' - ('' - '}'))
+end_one     ::= '}' [^"{}#xA]* ('' - ('' - '}'))
+text_two    ::= (escape | [^'{}\#xA])*
+plain_two   ::= f "'" text_two "'"
+head_two    ::= f "'" text_two '{'
+next_two    ::= '}' text_two '{'
+tail_two    ::= '}' text_two "'"
+format_two  ::= ':' [^'{}#xA]* '{'
+more_two    ::= '}' [^'{}#xA]* '{'
+close_two   ::= ':' [^'{}#xA]* ('' - ('' - '}'))
+end_two     ::= '}' [^'{}#xA]* ('' - ('' - '}'))
+text_three    ::= (escape | ([^"{}\] | '"' - '"""'))*
+plain_three   ::= f '"""' text_three '"""'
+head_three    ::= f '"""' text_three '{'
+next_three    ::= '}' text_three '{'
+tail_three    ::= '}' text_three '"""'
+format_three  ::= ':' ([^"{}] | '"' - '"""')* '{'
+more_three    ::= '}' ([^"{}] | '"' - '"""')* '{'
+close_three   ::= ':' ([^"{}] | '"' - '"""')* ('' - ('' - '}'))
+end_three     ::= '}' ([^"{}] | '"' - '"""')* ('' - ('' - '}'))
+text_four    ::= (escape | ([^'{}\] | "'" - "'''"))*
+plain_four   ::= f "'''" text_four "'''"
+head_four    ::= f "'''" text_four '{'
+next_four    ::= '}' text_four '{'
+tail_four    ::= '}' text_four "'''"
+format_four  ::= ':' ([^'{}] | "'" - "'''")* '{'
+more_four    ::= '}' ([^'{}] | "'" - "'''")* '{'
+close_four   ::= ':' ([^'{}] | "'" - "'''")* ('' - ('' - '}'))
+end_four     ::= '}' ([^'{}] | "'" - "'''")* ('' - ('' - '}'))
+
+file        ::= Statement* End
+Statement   ::= CompoundStmt | SimpleStmts
+SimpleStmts ::= SimpleStmt (';' SimpleStmt)* ';'? Newline
+SimpleStmt  ::= Assignment | TypeAlias | StarExpressions | ReturnStmt | ImportStmt | RaiseStmt | 'pass' | DelStmt | YieldExpr | AssertStmt | 'break' | 'continue' | GlobalStmt
+CompoundStmt ::= FunctionDef | IfStmt | ClassDef | WithStmt | ForStmt | TryStmt | WhileStmt | MatchStmt
+Block       ::= Newline Indent Statement+ Dedent | SimpleStmts
+
+Assignment  ::= name ':' Expression ('=' Value)? | ('(' SingleTarget ')' | MemberTarget) ':' Expression ('=' Value)? | (StarTargets '=')+ Value | SingleTarget AugAssign Value
+Value       ::= YieldExpr | StarExpressions
+AugAssign   ::= '+=' | '-=' | '*=' | '@=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=' | '**=' | '//='
+ReturnStmt  ::= 'return' StarExpressions?
+RaiseStmt   ::= 'raise' (Expression ('from' Expression)?)?
+GlobalStmt  ::= ('global' | 'nonlocal') name (',' name)*
+DelStmt     ::= 'del' DelTarget (',' DelTarget)* ','?
+AssertStmt  ::= 'assert' Expression (',' Expression)?
+ImportStmt  ::= 'import' DottedAsName (',' DottedAsName)* | 'from' (('.' | '...')* DottedName | ('.' | '...')+) 'import' ImportTargets
+ImportTargets ::= '(' ImportAsName (',' ImportAsName)* ','? ')' | ImportAsName (',' ImportAsName)* | '*'
+ImportAsName ::= name ('as' name)?
+DottedAsName ::= DottedName ('as' name)?
+DottedName  ::= name ('.' name)*
+TypeAlias   ::= 'type' name TypeParams? '=' Expression
+
+ClassDef    ::= Decorator* 'class' name TypeParams? ('(' Arguments? ')')? ':' Block
+FunctionDef ::= Decorator* 'async'? 'def' name TypeParams? '(' Parameters? ')' ('->' Expression)? ':' Block
+Decorator   ::= '@' NamedExpression Newline
+Parameters  ::= Positional (',' StarEtc)? ','? | StarEtc ','?
+Positional  ::= Param (',' Param)* (',' '/' (',' Param)*)? (',' DefaultParam)* | Param (',' Param)* (',' DefaultParam)+ ',' '/' (',' DefaultParam)* | DefaultParam (',' DefaultParam)* (',' '/' (',' DefaultParam)*)?
+StarEtc     ::= '*' (name (':' StarExpression)? | ',' (Param | DefaultParam)) (',' (Param | DefaultParam))* (',' '**' Param)? | '**' Param
+Param       ::= name (':' Expression)?
+DefaultParam ::= Param '=' Expression
+TypeParams  ::= '[' TypeParam (',' TypeParam)* ','? ']'
+TypeParam   ::= name (':' Expression)? ('=' Expression)? | '*' name ('=' StarExpression)? | '**' name ('=' Expression)?
+
+IfStmt      ::= 'if' NamedExpression ':' Block ('elif' NamedExpression ':' Block)* ElseBlock?
+ElseBlock   ::= 'else' ':' Block
+WhileStmt   ::= 'while' NamedExpression ':' Block ElseBlock?
+ForStmt     ::= 'async'? 'for' StarTargets 'in' StarExpressions ':' Block ElseBlock?
+WithStmt    ::= 'async'? 'with' ('(' WithItem (',' WithItem)* ','? ')' | WithItem (',' WithItem)*) ':' Block
+WithItem    ::= Expression ('as' StarTarget)?
+TryStmt     ::= 'try' ':' Block (FinallyBlock | (ExceptBlock+ | ExceptStarBlock+) ElseBlock? FinallyBlock?)
+ExceptBlock ::= 'except' (Expression 'as' name | Expressions)? ':' Block
+ExceptStarBlock ::= 'except' '*' (Expression 'as' name | Expressions) ':' Block
+FinallyBlock ::= 'finally' ':' Block
+
+MatchStmt   ::= 'match' (StarNamedExpression ',' StarNamedExpressions? | NamedExpression) ':' Newline Indent CaseBlock+ Dedent
+CaseBlock   ::= 'case' (OpenSequence | Pattern) ('if' NamedExpression)? ':' Block
+OpenSequence ::= MaybeStarPattern ',' (MaybeStarPattern (',' MaybeStarPattern)* ','?)?
+MaybeStarPattern ::= '*' name | Pattern
+Pattern     ::= OrPattern ('as' name)?
+OrPattern   ::= ClosedPattern ('|' ClosedPattern)*
+ClosedPattern ::= PatternLiteral | NameOrAttr | '(' Pattern ')' | '[' (MaybeStarPattern (',' MaybeStarPattern)* ','?)? ']' | '(' OpenSequence? ')' | MappingPattern | ClassPattern
+PatternLiteral ::= '-'? number (('+' | '-') number)? | Strings | 'None' | 'True' | 'False'
+NameOrAttr  ::= name ('.' name)*
+MappingPattern ::= '{' '}' | '{' KeyPattern (',' KeyPattern)* (',' '**' name)? ','? '}' | '{' '**' name ','? '}'
+KeyPattern  ::= (PatternLiteral | name ('.' name)+) ':' Pattern
+ClassPattern ::= NameOrAttr '(' ')' | NameOrAttr '(' (Pattern (',' Pattern)* (',' KeywordPattern)* | KeywordPattern (',' KeywordPattern)*) ','? ')'
+KeywordPattern ::= name '=' Pattern
+
+Expressions ::= Expression (',' Expression)* ','?
+Expression  ::= Disjunction ('if' Disjunction 'else' Expression)? | Lambda
+YieldExpr   ::= 'yield' ('from' Expression | StarExpressions?)
+StarExpressions ::= StarExpression (',' StarExpression)* ','?
+StarExpression ::= '*' BitwiseOr | Expression
+StarNamedExpressions ::= StarNamedExpression (',' StarNamedExpression)* ','?
+StarNamedExpression ::= '*' BitwiseOr | NamedExpression
+NamedExpression ::= AssignmentExpression | Expression
+AssignmentExpression ::= name ':=' Expression
+Disjunction ::= Conjunction ('or' Conjunction)*
+Conjunction ::= Inversion ('and' Inversion)*
+Inversion   ::= 'not' Inversion | Comparison
+Comparison  ::= BitwiseOr (('==' | '!=' | '<=' | '<' | '>=' | '>' | 'not' 'in' | 'in' | 'is' 'not' | 'is') BitwiseOr)*
+/* `|`, `^`, `&`, shifts, sums and products. Their order makes no difference to what is correct */
+BitwiseOr   ::= Factor (binary_op Factor)*
+binary_op   ::= '|' | '^' | '&' | '<<' | '>>' | '+' | '-' | '*' | '//' | '/' | '%' | '@'
+Factor      ::= ('+' | '-' | '~') Factor | 'await'? Primary ('**' Factor)?
+Primary     ::= Primary '.' name | Primary GeneratorExp | Primary '(' Arguments? ')' | Primary '[' Slices ']' | Atom
+Slices      ::= (Slice | '*' Expression) (',' (Slice | '*' Expression))* ','?
+Slice       ::= Expression? ':' Expression? (':' Expression?)? | NamedExpression
+Atom        ::= name | 'True' | 'False' | 'None' | Strings | number | '...' | Tuple | Group | GeneratorExp | List | ListComp | Dict | Set | DictComp | SetComp
+Group       ::= '(' (YieldExpr | NamedExpression) ')'
+Tuple       ::= '(' (StarNamedExpression ',' StarNamedExpressions?)? ')'
+List        ::= '[' StarNamedExpressions? ']'
+Set         ::= '{' StarNamedExpressions '}'
+Dict        ::= '{' (KeyValue (',' KeyValue)* ','?)? '}'
+KeyValue    ::= '**' BitwiseOr | Expression ':' Expression
+ForIfClauses ::= ('async'? 'for' StarTargets 'in' Disjunction ('if' Disjunction)*)+
+ListComp    ::= '[' NamedExpression ForIfClauses ']'
+SetComp     ::= '{' NamedExpression ForIfClauses '}'
+DictComp    ::= '{' Expression ':' Expression ForIfClauses '}'
+GeneratorExp ::= '(' NamedExpression ForIfClauses ')'
+Lambda      ::= 'lambda' LambdaParameters? ':' Expression
+LambdaParameters ::= LambdaPositional (',' LambdaStarEtc)? ','? | LambdaStarEtc ','?
+LambdaPositional ::= name (',' name)* (',' '/' (',' name)*)? (',' LambdaDefault)* | name (',' name)* (',' LambdaDefault)+ ',' '/' (',' LambdaDefault)* | LambdaDefault (',' LambdaDefault)* (',' '/' (',' LambdaDefault)*)?
+LambdaStarEtc ::= '*' (name | ',' (name | LambdaDefault)) (',' (name | LambdaDefault))* (',' '**' name)? | '**' name
+LambdaDefault ::= name '=' Expression
+
+Arguments   ::= (PositionalArgs (',' KeywordArgs)? | KeywordArgs) ','?
+PositionalArgs ::= ('*' Expression | NamedExpression) (',' ('*' Expression | NamedExpression))*
+KeywordArgs ::= NamedArg (',' (NamedArg | '*' Expression))* (',' DoubleStarred (',' (NamedArg | DoubleStarred))*)? | DoubleStarred (',' (NamedArg | DoubleStarred))*
+NamedArg    ::= name '=' Expression
+DoubleStarred ::= '**' Expression
+
+StarTargets ::= StarTarget (',' StarTarget)* ','?
+StarTarget  ::= '*'? (MemberTarget | StarAtom)
+StarAtom    ::= name | '(' (MemberTarget | StarAtom) ')' | '(' (StarTarget (',' StarTarget)+ ','? | StarTarget ',')? ')' | '[' StarTargets? ']'
+SingleTarget ::= MemberTarget | name | '(' SingleTarget ')'
+MemberTarget ::= Primary '.' name | Primary '[' Slices ']'
+DelTarget   ::= MemberTarget | name | '(' (DelTarget (',' DelTarget)* ','?)? ')' | '[' (DelTarget (',' DelTarget)* ','?)? ']'
+
+Strings     ::= (string | FString)+
+Field       ::= (YieldExpr | StarExpressions) '='? ('!' name)?
+FieldOne    ::= Field (close_one | format_one FieldOne (more_one FieldOne)* end_one)?
+FieldTwo    ::= Field (close_two | format_two FieldTwo (more_two FieldTwo)* end_two)?
+FieldThree  ::= Field (close_three | format_three FieldThree (more_three FieldThree)* end_three)?
+FieldFour   ::= Field (close_four | format_four FieldFour (more_four FieldFour)* end_four)?
+FString     ::= plain_one | head_one FieldOne (next_one FieldOne)* tail_one
+              | plain_two | head_two FieldTwo (next_two FieldTwo)* tail_two
+              | plain_three | head_three FieldThree (next_three FieldThree)* tail_three
+              | plain_four | head_four FieldFour (next_four FieldFour)* tail_four

@@ -1,0 +1,31 @@
+/* Included in every language. A language replaces the rules that differ. */
+
+file     ::= item*
+item     ::= newline | space | raw | comment | string | char | block | group | number | word | punct
+
+raw      ::= Never
+comment  ::= Never
+string   ::= Never
+char     ::= Never
+block    ::= Never
+Never    ::= []
+
+newline  ::= #xA
+space    ::= [#x9#xB#xC#xD#x20]+ | #xEF #xBB #xBF
+group    ::= '(' item* ')' | '[' item* ']' | '{' item* '}'
+word     ::= W+
+number   ::= [0-9] [0-9A-Za-z_]* ('.' [0-9] [0-9A-Za-z_]*)?
+punct    ::= Symbol
+
+/* Letters, digits, and everything outside ASCII */
+W        ::= [A-Za-z0-9_$#x80-#xFF]
+/* No brackets and no quotes */
+Symbol   ::= [!#%&*+,./:;<=>?@\^|~] | '-'
+Char     ::= [#x0-#x7F] | [#xC0-#xFF] [#x80-#xBF]* | [#x80-#xBF]
+Escape   ::= '\' (#xD #xA | Char)
+/* The rest of a line */
+Line     ::= [^#xA]*
+/* `'a'`, but not the start of `'a` */
+Quoted   ::= "'" (Escape [^'#xA]* | [^'\#x0-#x1F#x80-#xFF] | [#x80-#xFF]+) "'"
+Double   ::= '"' (Escape | [^"\#xA])* '"'
+Nested   ::= '/*' (Nested | Char - '*/')* '*/'

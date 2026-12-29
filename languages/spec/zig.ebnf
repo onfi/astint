@@ -1,0 +1,142 @@
+/* Zig, after its official grammar: https://codeberg.org/ziglang/zig-spec (MIT, Copyright (c) 2018 Zig Programming Language) */
+
+skip        ::= [#x9#xA#xD#x20] | '////' visible* | ('//' - ('//' [/!])) visible* | #xEF #xBB #xBF
+visible     ::= [#x20-#x7E#x80-#xFF]
+word        ::= [A-Za-z0-9_]
+space       ::= [#x9#xA#xD#x20]
+
+keyword     ::= ('addrspace' | 'align' | 'allowzero' | 'and' | 'anyframe' | 'anytype' | 'asm' | 'break' | 'callconv' | 'catch' | 'comptime' | 'const' | 'continue' | 'defer' | 'else' | 'enum' | 'errdefer' | 'error' | 'export' | 'extern' | 'fn' | 'for' | 'if' | 'inline' | 'linksection' | 'noalias' | 'noinline' | 'nosuspend' | 'opaque' | 'orelse' | 'or' | 'packed' | 'pub' | 'resume' | 'return' | 'struct' | 'suspend' | 'switch' | 'test' | 'threadlocal' | 'try' | 'union' | 'unreachable' | 'var' | 'volatile' | 'while') ('' - word)
+identifier  ::= ([A-Za-z_] word*) - keyword | '@' string
+builtin     ::= '@' [A-Za-z_] word*
+string      ::= '"' ('\\' | '\"' | visible - '"')* '"'
+line_string ::= '\\' visible*
+char_lit    ::= "'" ('\\' | "\'" | visible - "'")* "'"
+number      ::= [0-9] (digit | [eEpP])* '.' (digit | [eEpP] [+-]?)+ | [0-9] (digit | [eEpP] [+-]?)*
+digit       ::= [_0-9A-DF-OQ-Za-df-oq-z]
+/* `//` and `///` never start an operator */
+doc         ::= ('///' - '////') visible*
+file_doc    ::= '//!' visible*
+
+/* An operator has space on both sides, or on neither */
+or          ::= Spaced or_op before_space | (or_op - Spaced) before_more
+and         ::= Spaced and_op before_space | (and_op - Spaced) before_more
+compare     ::= Spaced compare_op before_space | (compare_op - Spaced) before_more
+bitwise     ::= Spaced bitwise_op before_space | (bitwise_op - Spaced) before_more
+catch       ::= Spaced catch_op before_space | (catch_op - Spaced) before_more
+shift       ::= Spaced shift_op before_space | (shift_op - Spaced) before_more
+add         ::= Spaced add_op before_space | (add_op - Spaced) before_more
+multiply    ::= Spaced multiply_op before_space | (multiply_op - Spaced) before_more
+before_space ::= '' - (visible - space)
+before_more ::= '' - space
+or_op       ::= 'or' - ('or' word)
+and_op      ::= 'and' - ('and' word)
+catch_op    ::= 'catch' - ('catch' word)
+compare_op  ::= '==' | '!=' | '<=' | '>=' | '<' | '>'
+bitwise_op  ::= '&' - '&&' | '^' | '|' | 'orelse' - ('orelse' word)
+shift_op    ::= '<<|' | '<<' | '>>'
+add_op      ::= '++' | '+%' | '-%' | '+|' | '-|' | '+' | '-'
+/* `**` is gone from the grammar, but 0.15 has it */
+multiply_op ::= '||' | '**' | '*%' | '*|' | '*' | '/' | '%'
+
+/* What has to be checked before going on */
+label       ::= (identifier skip* ':' skip*)?
+loop        ::= (('inline' - ('inline' word)) skip*)? ('for' | 'while') ('' - word)
+not_block   ::= '' - (label '{')
+not_statement ::= '' - (('if' | 'nosuspend') ('' - word) | label ('{' | loop | 'switch' ('' - word)) | 'comptime' ('' - word) skip* label '{')
+not_star    ::= '' - '*'
+
+file        ::= ContainerMembers? End
+ContainerMembers ::= file_doc+ | file_doc* (ContainerDecl+ | ContainerDecl* (ContainerField ',')* ContainerField | ContainerDecl* (ContainerField ',')+ ContainerDecl*)
+ContainerDecl ::= TestDecl | ComptimeDecl | doc* 'pub'? Decl
+TestDecl    ::= doc* 'test' (string | identifier)? Block
+ComptimeDecl ::= doc* 'comptime' Block
+Decl        ::= ('export' | 'inline' | 'noinline')? FnProto (';' | Block) | 'extern' string? FnProto ';' | ('export' | 'extern' string?)? 'threadlocal'? GlobalVarDecl
+FnProto     ::= 'fn' identifier? ParamDeclList ByteAlign? AddrSpace? LinkSection? CallConv? '!'? TypeExpr
+VarDeclProto ::= ('const' | 'var') identifier (':' TypeExpr)? ByteAlign? AddrSpace? LinkSection?
+GlobalVarDecl ::= VarDeclProto ('=' Expr)? ';'
+ContainerField ::= doc* 'comptime'? (identifier ':')? TypeExpr ByteAlign? ('=' Expr)?
+
+BlockStatement ::= Statement | ('defer' | 'errdefer' Payload?) BlockExprStatement | not_statement 'comptime'? VarAssignStatement | not_statement 'comptime'? VarDeclProto ('=' Expr)? ';'
+Statement   ::= IfStatement | LabeledStatement | 'nosuspend' BlockExprStatement | 'comptime' BlockExpr | 'suspend' BlockExprStatement | not_statement 'comptime'? AssignExpr ';'
+IfStatement ::= IfPrefix BlockExpr ('else' Payload? Statement)? | IfPrefix not_block AssignExpr (';' | 'else' Payload? Statement)
+LabeledStatement ::= BlockLabel? (Block | LoopStatement | SwitchExpr)
+LoopStatement ::= 'inline'? (ForStatement | WhileStatement)
+ForStatement ::= ForPrefix BlockExpr ('else' Statement)? | ForPrefix not_block AssignExpr (';' | 'else' Statement)
+WhileStatement ::= WhilePrefix BlockExpr ('else' Payload? Statement)? | WhilePrefix not_block AssignExpr (';' | 'else' Payload? Statement)
+BlockExprStatement ::= BlockExpr | not_block AssignExpr ';'
+BlockExpr   ::= BlockLabel? Block
+VarAssignStatement ::= (VarDeclProto | Expr) (',' (VarDeclProto | Expr))* '=' Expr ';'
+AssignExpr  ::= Expr (assign_op Expr | (',' Expr)+ '=' Expr)?
+SingleAssignExpr ::= Expr (assign_op Expr)?
+assign_op   ::= '*=' | '*|=' | '/=' | '%=' | '+=' | '+|=' | '-=' | '-|=' | '<<=' | '<<|=' | '>>=' | '&=' | '^=' | '|=' | '*%=' | '+%=' | '-%=' | '='
+
+Expr        ::= BoolOrExpr
+BoolOrExpr  ::= BoolAndExpr (or BoolAndExpr)*
+BoolAndExpr ::= CompareExpr (and CompareExpr)*
+CompareExpr ::= BitwiseExpr (compare BitwiseExpr)?
+BitwiseExpr ::= BitShiftExpr ((bitwise | catch Payload?) BitShiftExpr)*
+BitShiftExpr ::= AdditionExpr (shift AdditionExpr)*
+AdditionExpr ::= MultiplyExpr (add MultiplyExpr)*
+MultiplyExpr ::= PrefixExpr (multiply PrefixExpr)*
+PrefixExpr  ::= prefix_op* PrimaryExpr
+prefix_op   ::= '!' | '-%' | '-' | '~' | '&' | 'try' - ('try' word)
+PrimaryExpr ::= AsmExpr | IfExpr | ('break' | 'continue') BreakLabel? Expr? | ('comptime' | 'nosuspend' | 'resume') Expr | 'return' Expr? | BlockLabel? LoopExpr | Block | CurlySuffixExpr
+IfExpr      ::= IfPrefix Expr ('else' Payload? Expr)?
+Block       ::= '{' BlockStatement* '}'
+LoopExpr    ::= 'inline'? (ForExpr | WhileExpr)
+ForExpr     ::= ForPrefix Expr ('else' Expr)?
+WhileExpr   ::= WhilePrefix Expr ('else' Payload? Expr)?
+CurlySuffixExpr ::= TypeExpr InitList?
+InitList    ::= '{' '}' | '{' FieldInit (',' FieldInit)* ','? '}' | '{' Expr (',' Expr)* ','? '}'
+
+TypeExpr    ::= PrefixTypeOp* ErrorUnionExpr
+ErrorUnionExpr ::= SuffixExpr ('!' TypeExpr)?
+SuffixExpr  ::= PrimaryTypeExpr SuffixOp*
+PrimaryTypeExpr ::= builtin FnCallArguments | char_lit | ContainerType | '.' identifier | '.' InitList | ErrorSetDecl | FnProto | GroupedExpr | LabeledTypeExpr | identifier | IfTypeExpr
+              | 'comptime' TypeExpr | 'error' '.' identifier | 'anyframe' | 'unreachable' | number | string | line_string+
+ContainerType ::= ('extern' | 'packed')? ContainerTypeKind '{' ContainerMembers? '}'
+ContainerTypeKind ::= 'opaque' | ('struct' | 'enum') ('(' Expr ')')? | 'union' ('(' ('enum' ('(' Expr ')')? | Expr) ')')?
+ErrorSetDecl ::= 'error' '{' (doc* identifier (',' doc* identifier)* ','?)? '}'
+GroupedExpr ::= '(' Expr ')'
+IfTypeExpr  ::= IfPrefix TypeExpr ('else' Payload? TypeExpr)?
+LabeledTypeExpr ::= BlockLabel Block | BlockLabel? LoopTypeExpr | BlockLabel? SwitchExpr
+LoopTypeExpr ::= 'inline'? (ForPrefix TypeExpr ('else' TypeExpr)? | WhilePrefix TypeExpr ('else' Payload? TypeExpr)?)
+SwitchExpr  ::= 'switch' '(' Expr ')' '{' (SwitchProng (',' SwitchProng)* ','?)? '}'
+SwitchProng ::= 'inline'? SwitchCase '=>' PtrIndexPayload? SingleAssignExpr
+SwitchCase  ::= SwitchItem (',' SwitchItem)* ','? | 'else'
+SwitchItem  ::= Expr ('...' Expr)?
+
+AsmExpr     ::= 'asm' 'volatile'? '(' Expr AsmOutput? ')'
+AsmOutput   ::= ':' (AsmOutputItem (',' AsmOutputItem)* ','?)? AsmInput?
+AsmOutputItem ::= '[' identifier ']' string '(' ('->' TypeExpr | identifier) ')'
+AsmInput    ::= ':' (AsmInputItem (',' AsmInputItem)* ','?)? (':' Expr)?
+AsmInputItem ::= '[' identifier ']' string '(' Expr ')'
+
+BreakLabel  ::= ':' identifier
+BlockLabel  ::= identifier ':'
+FieldInit   ::= '.' identifier '=' Expr
+LinkSection ::= 'linksection' '(' Expr ')'
+AddrSpace   ::= 'addrspace' '(' Expr ')'
+CallConv    ::= 'callconv' '(' Expr ')'
+ByteAlign   ::= 'align' '(' Expr ')'
+BitAlign    ::= 'align' '(' Expr (':' Expr ':' Expr)? ')'
+ParamDeclList ::= '(' (ParamDecl (',' ParamDecl)* (',' '...')? ','? | '...' ','?)? ')'
+ParamDecl   ::= doc* ('noalias' | 'comptime')? (identifier ':')? ('anytype' | TypeExpr)
+IfPrefix    ::= 'if' '(' Expr ')' PtrPayload?
+WhilePrefix ::= 'while' '(' Expr ')' PtrPayload? (':' '(' AssignExpr ')')?
+ForPrefix   ::= 'for' '(' ForItem (',' ForItem)* ','? ')' PtrListPayload
+ForItem     ::= Expr ('..' Expr?)?
+Payload     ::= '|' identifier '|'
+PtrPayload  ::= '|' '*'? identifier '|'
+PtrIndexPayload ::= '|' '*'? identifier (',' identifier)? '|'
+PtrListPayload ::= '|' '*'? identifier (',' '*'? identifier)* ','? '|'
+
+PrefixTypeOp ::= '?' | 'anyframe' '->' | (ManyPtrTypeStart | SliceTypeStart) PtrMods? | ('*' | '**') SinglePtrMods? | ArrayTypeStart
+PtrMod      ::= 'allowzero' | 'const' | 'volatile'
+PtrMods     ::= PtrMod* (ByteAlign PtrMod* (AddrSpace PtrMod*)? | AddrSpace PtrMod* (ByteAlign PtrMod*)?)?
+SinglePtrMods ::= PtrMod* (BitAlign PtrMod* (AddrSpace PtrMod*)? | AddrSpace PtrMod* (BitAlign PtrMod*)?)?
+SliceTypeStart ::= '[' (':' Expr)? ']'
+ManyPtrTypeStart ::= '[' '*' ('c' | ':' Expr)? ']'
+ArrayTypeStart ::= '[' not_star Expr (':' Expr)? ']'
+SuffixOp    ::= '[' Expr ('..' (Expr? (':' Expr)?))? ']' | '.' identifier | '.*' | '.' '?' | FnCallArguments
+FnCallArguments ::= '(' (Expr (',' Expr)* ','?)? ')'

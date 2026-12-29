@@ -1,0 +1,5 @@
+files    ::= '.vb' | '.vbs'
+comment  ::= "'" Line | ('rem'i - ('rem'i W)) Line
+raw      ::= '#' ('if' | 'else' | 'end' | 'const' | 'region' | 'disable' | 'enable' | 'external') Line | '#' ('If' | 'Else' | 'End' | 'Const' | 'Region' | 'Disable' | 'Enable' | 'External') Line
+string   ::= '"' ('""' | [^"])* '"'
+punct    ::= Symbol | '\'

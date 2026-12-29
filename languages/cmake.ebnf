@@ -1,0 +1,6 @@
+files    ::= 'CMakeLists.txt' | '.cmake'
+comment  ::= ('#[' <e: '='*> '[') (Char - (']' <e> ']'))* ']' <e> ']' | '#' Line
+string   ::= ('[' <e: '='*> '[') (Char - (']' <e> ']'))* ']' <e> ']' | '"' (Escape | [^"\])* '"'
+raw      ::= '\' Char
+group    ::= '(' item* ')'
+punct    ::= Symbol | [#x5B#x5D{}'`]

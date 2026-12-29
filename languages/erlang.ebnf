@@ -1,0 +1,6 @@
+files    ::= '.erl' | '.hrl'
+comment  ::= '%' Line
+string   ::= <q: '"""' '"'*> (Char - <q>)* <q> | '"' (Escape | [^"\])* '"' | "'" (Escape | [^'\#xA])* "'"
+/* The character `$(` */
+char     ::= '$' (Escape | Char)
+word     ::= [A-Za-z0-9_@#x80-#xFF]+

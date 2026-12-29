@@ -1,0 +1,11 @@
+/* `.pl` is Prolog or Perl */
+files    ::= '.pl' | '.prolog' | '.pro' | '.plt'
+only_if  ::= ':- '
+quiet_if ::= 'use strict' | '#!/usr/bin/perl' | '#!/usr/bin/env perl'
+raw      ::= '#!' Line
+comment  ::= '%' Line | '/*' (Char - '*/')* '*/'
+string   ::= '"' (Escape | [^"\])* '"' | "'" (Escape | [^'\])* "'" | '`' (Escape | [^`\])* '`'
+/* The character `0'(` */
+char     ::= "0'" (Escape | "''" | Char)
+number   ::= [0-9] [0-9A-Za-z_]* ("'" [0-9A-Za-z]+)?
+punct    ::= Symbol | '\'

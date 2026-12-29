@@ -2,10 +2,13 @@
 name = "astint"
 version = "0.1.0"
 edition = "2024"
-description = "A fast, silent gate in front of your real linters"
+description = "Fail fast, as an agent: a syntax check for every edit, in milliseconds"
+license = "MIT"
 publish = false
 
 [dependencies]
+clap = { version = "4", features = ["derive", "wrap_help"] }
+clap_complete = "4"
 globset = "0.4"
 indexmap = "2"
 ignore = "0.4"
@@ -27,6 +30,10 @@ toml = "1.2"
 
 [profile.release]
 lto = "thin"
+
+# Turning the grammars into tables takes a while
+[profile.release.build-override]
+opt-level = 1
 
 # For development: keeps optimizations, but saves time on linking and codegen
 [profile.quick]

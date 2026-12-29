@@ -1,0 +1,9 @@
+files    ::= '.adb' | '.ads' | '.gpr'
+comment  ::= '--' Line
+string   ::= '"' [^"#xA]* '"'
+char     ::= "'" Char "'"
+/* An attribute, as in `X'First` */
+word     ::= [A-Za-z0-9_#x80-#xFF]+ "'"?
+number   ::= Never
+group    ::= '(' item* ')' | '[' item* ']'
+punct    ::= Symbol | "'"

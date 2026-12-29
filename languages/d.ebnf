@@ -1,0 +1,11 @@
+files    ::= '.d'
+raw      ::= '#!' Line
+comment  ::= '//' Line | '/*' (Char - '*/')* '*/' | '/+' (Plus | Char - '+/')* '+/'
+Plus     ::= '/+' (Plus | Char - '+/')* '+/'
+string   ::= 'r"' [^"]* '"' | '`' [^`]* '`'
+           | 'q"(' (Char - ')"')* ')"' | 'q"[' (Char - ']"')* ']"' | 'q"{' (Char - '}"')* '}"' | 'q"<' (Char - '>"')* '>"'
+           | ('q"' <t: [A-Za-z_] [A-Za-z0-9_]*> #xD? #xA) (Char - (#xA <t> '"'))* #xA <t> '"'
+           | ('q"' <c: Char>) (Char - (<c> '"'))* <c> '"'
+           | '"' (Escape | [^"\])* '"'
+char     ::= Quoted
+punct    ::= Symbol | '\' | "'"

@@ -1,0 +1,12 @@
+/* Common Lisp, Scheme, Racket. `{` is an ordinary character in most of them */
+quiet_if ::= '#lang at-exp' | '#lang scribble'
+files    ::= '.lisp' | '.lsp' | '.asd' | '.scm' | '.ss' | '.sld' | '.rkt'
+comment  ::= ';' Line | '#|' (Bars | Char - '|#')* '|#'
+Bars     ::= '#|' (Bars | Char - '|#')* '|#'
+raw      ::= '#;' | '#!' [/#x20] Line | '#!'
+string   ::= '"' (Escape | [^"\])* '"'
+/* The character `#\(` */
+char     ::= '#\' (W+ | Char)
+word     ::= '|' [^|]* '|' | ('\' Char | [^()#x5B#x5D"';`,|\#x0-#x20])+
+group    ::= '(' item* ')' | '[' item* ']'
+punct    ::= [',;`|]

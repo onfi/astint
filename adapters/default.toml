@@ -1,6 +1,6 @@
 # Built-in defaults for languages without a config. Nothing here is a matter of taste.
 name = "astint"
-extensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "java", "jsp", "jspf", "rs", "go", "py", "pyi", "php", "phtml", "rb", "rake", "gemspec", "ru", "erb", "json", "jsonc", "yaml", "yml", "toml", "gradle", "groovy", "sh", "bash", "html", "htm", "css", "scss", "less", ""]
+extensions = ["*"]
 always = true
 
 [suppress]

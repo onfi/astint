@@ -1,0 +1,3 @@
+extends  ::= 'solidity'
+files    ::= '.proto'
+only_if  ::= 'syntax' | 'message ' | 'service ' | 'enum '

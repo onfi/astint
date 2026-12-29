@@ -1,0 +1,6 @@
+/* `.m` is Objective-C or MATLAB */
+extends   ::= 'c'
+files     ::= '.m'
+only_if   ::= '#import' | '#include' | '@interface' | '@implementation' | '@import' | '@protocol' | '@end'
+otherwise ::= 'matlab'
+alternatives ::= 'matlab'

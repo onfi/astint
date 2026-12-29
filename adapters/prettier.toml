@@ -2,6 +2,7 @@
 # `printWidth` is left out: it is a target for wrapping, and formatted code may still exceed it.
 name = "prettier"
 extensions = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "json", "jsonc", "yaml", "yml", "html", "htm", "css", "scss", "less"]
+formatter = true
 fix = "npx prettier --write {files}"
 layers = "overrides"
 settings_key = "options"
@@ -13,16 +14,20 @@ skip_if_contains = ["prettier-ignore"]
 [[source]]
 files = ["package.json"]
 format = "json"
+search = "nearest"
 root = "prettier"
 [[source]]
 files = [".prettierrc", ".prettierrc.json", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.json5"]
 format = "yaml"
+search = "nearest"
 [[source]]
 files = [".prettierrc.js", "prettier.config.js", ".prettierrc.mjs", "prettier.config.mjs", ".prettierrc.cjs", "prettier.config.cjs", ".prettierrc.ts", "prettier.config.ts"]
 format = "js"
+search = "nearest"
 [[source]]
 files = [".prettierrc.toml"]
 format = "toml"
+search = "nearest"
 
 [[rule]]
 name = "singleQuote"

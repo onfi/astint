@@ -1,0 +1,22 @@
+#!/bin/sh
+# Installed by astint: one Git hook for every repository on this machine.
+#
+# Git runs only one hooks directory, so this also calls the repository's own hook in .git/hooks.
+# To relax it in one repository, run `astint level syntax` or `astint level off` there.
+
+name=${0##*/}
+
+if [ "$name" = pre-commit ] && command -v astint >/dev/null 2>&1; then
+  found=$(git diff --cached --name-only -z --diff-filter=ACMR | astint hook git 2>&1)
+  # Version managers may fail with the same exit code, so look at the output too
+  case "$?:$found" in
+    1:*"error["*)
+      printf '%s\n' "$found" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+own=$(git rev-parse --git-common-dir)/hooks/$name
+[ -x "$own" ] && exec "$own" "$@"
+exit 0

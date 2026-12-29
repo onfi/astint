@@ -1,0 +1,20 @@
+/* JSON5, after its specification: https://spec.json5.org/ (MIT, Copyright (c) 2017 Aseem Kishore, Jordan Tucker) */
+
+skip        ::= [#x9-#xD#x20] | wide_space | '//' (char - line_break)* | '/*' (char - '*/')* '*/'
+/* U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF */
+wide_space  ::= #xC2 #xA0 | #xE1 #x9A #x80 | #xE2 #x80 [#x80-#x8A#xA8#xA9#xAF] | #xE2 #x81 #x9F | #xE3 #x80 #x80 | #xEF #xBB #xBF
+line_break  ::= #xA | #xD | #xE2 #x80 [#xA8#xA9]
+char        ::= [#x0-#x7F] | [#xC0-#xFF] [#x80-#xBF]* | [#x80-#xBF]
+hex         ::= [0-9A-Fa-f]
+name_start  ::= [A-Za-z_$] | (char - [#x0-#x7F]) - wide_space | '\u' hex hex hex hex
+name        ::= name_start (name_start | [0-9])*
+number      ::= [+-]? ('Infinity' | 'NaN' | '0' [xX] hex+ | (integer ('.' [0-9]*)? | '.' [0-9]+) ([eE] [+-]? [0-9]+)?) ('' - (name_start | [0-9]))
+integer     ::= '0' | [1-9] [0-9]*
+string      ::= '"' (escape | char - ["\#xA#xD])* '"' | "'" (escape | char - ['\#xA#xD])* "'"
+escape      ::= '\x' hex hex | '\u' hex hex hex hex | '\0' ('' - [0-9]) | '\' #xD #xA | '\' (char - [0-9xu])
+
+file        ::= Value End
+Value       ::= 'null' | 'true' | 'false' | string | number | Object | Array
+Object      ::= '{' (Member (',' Member)* ','?)? '}'
+Member      ::= (name | string) ':' Value
+Array       ::= '[' (Value (',' Value)* ','?)? ']'

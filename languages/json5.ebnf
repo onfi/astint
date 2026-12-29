@@ -1,0 +1,5 @@
+extends  ::= 'solidity'
+files    ::= '.json5'
+/* A CR alone also ends a line */
+comment  ::= '//' [^#xA#xD]* | '/*' (Char - '*/')* '*/'
+string   ::= '"' (Escape | [^"\#xA#xD])* '"' | "'" (Escape | [^'\#xA#xD])* "'"

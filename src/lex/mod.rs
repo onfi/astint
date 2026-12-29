@@ -2,11 +2,15 @@
 
 mod clike;
 mod data;
+pub mod doc;
 mod groovy;
+pub(crate) mod grammar;
+pub mod strict;
 mod html;
 mod js;
 mod php;
 mod python;
+mod rbs;
 mod ruby;
 mod shell;
 mod template;
@@ -35,6 +39,7 @@ pub enum FileType {
     Python,
     Php,
     Ruby,
+    Rbs,
     Erb,
     Json,
     /// JSON that allows comments and trailing commas
@@ -47,6 +52,8 @@ pub enum FileType {
     Css,
     /// CSS with `//` comments: SCSS and LESS
     Scss,
+    /// Described by a grammar in `languages/`, by its index
+    Grammar(u8),
 }
 
 /// Files whose own tools allow comments and trailing commas
@@ -62,7 +69,12 @@ impl FileType {
         if name.ends_with(".scala.html") {
             return None;
         }
-        let ty = Self::from_extension(path.extension()?.to_str()?)?;
+        let ty = path.extension().and_then(|e| Self::from_extension(e.to_str()?));
+        // Bazel files are a subset of Python
+        let ty = ty.or_else(|| matches!(name, "BUILD" | "WORKSPACE" | "Tiltfile").then_some(Self::Python));
+        // `Dockerfile.dev`
+        let docker = || ["Dockerfile.", "Containerfile."].iter().any(|p| name.starts_with(p)) && !name.ends_with("ignore") && !name.ends_with(".j2") && !name.ends_with(".md");
+        let ty = ty.or_else(|| grammar::find(name).or_else(|| docker().then(|| grammar::index("dockerfile"))?).map(Self::Grammar))?;
         let jsonc = JSONC_NAMES.contains(&name)
             || ((name.starts_with("tsconfig") || name.starts_with("jsconfig")) && name.ends_with(".json"))
             || path.parent().is_some_and(|d| d.ends_with(".vscode"));
@@ -86,11 +98,12 @@ impl FileType {
             "jsp" | "jspf" => Self::Jsp,
             "rs" => Self::Rust,
             "go" => Self::Go,
-            "py" | "pyi" => Self::Python,
+            "py" | "pyi" | "bzl" | "bazel" | "star" => Self::Python,
             "php" | "phtml" => Self::Php,
             "rb" | "rake" | "gemspec" | "ru" => Self::Ruby,
+            "rbs" => Self::Rbs,
             "erb" => Self::Erb,
-            "json" => Self::Json,
+            "json" | "ipynb" | "geojson" | "webmanifest" => Self::Json,
             "jsonc" => Self::Jsonc,
             "yaml" | "yml" => Self::Yaml,
             "toml" => Self::Toml,
@@ -133,9 +146,24 @@ struct Parser<'s> {
     ruby: ruby::State,
 }
 
+/// A language by the name of its file in `languages/`.
+pub fn language(name: &str) -> Option<FileType> {
+    grammar::index(name).map(FileType::Grammar)
+}
+
 pub fn parse(src: &[u8], ty: FileType) -> Result<Tree<'_>, SyntaxError> {
     if src.len() >= u32::MAX as usize {
         return Err(SyntaxError { offset: 0, message: "file is larger than 4 GiB".into() });
+    }
+    if let FileType::Grammar(l) = ty {
+        // A file in another language has nothing to check, but it still gives back its text
+        let node = |kind, start, end, next| Node { kind, lang: Lang::Grammar(l), start, end, parent: 0, next };
+        let whole = || vec![node(Kind::Root, 0, src.len() as u32, 2), node(Kind::Raw, 0, src.len() as u32, 2)];
+        let nodes = grammar::parse(l, src)?;
+        if let (Some(full), true) = (grammar::LANGUAGES[l as usize].full, nodes.is_some()) {
+            strict::check(full as u8, src)?;
+        }
+        return Ok(Tree { src, nodes: nodes.unwrap_or_else(whole) });
     }
     let lang = match ty {
         FileType::Js => Lang::Js,
@@ -147,6 +175,8 @@ pub fn parse(src: &[u8], ty: FileType) -> Result<Tree<'_>, SyntaxError> {
         FileType::Python => Lang::Python,
         FileType::Php => Lang::Php,
         FileType::Ruby | FileType::Erb => Lang::Ruby,
+        FileType::Rbs => Lang::Rbs,
+        FileType::Grammar(l) => Lang::Grammar(l),
         FileType::Json | FileType::Jsonc => Lang::Json,
         FileType::Yaml => Lang::Yaml,
         FileType::Toml => Lang::Toml,
@@ -186,6 +216,8 @@ pub fn parse(src: &[u8], ty: FileType) -> Result<Tree<'_>, SyntaxError> {
         FileType::Python => p.python(bom, end, false).map(drop)?,
         FileType::Php => p.php(bom, end)?,
         FileType::Ruby => p.ruby(bom, end, false).map(drop)?,
+        FileType::Rbs => p.rbs(bom, end)?,
+        FileType::Grammar(_) => unreachable!("handled above"),
         FileType::Erb => p.erb(bom, end)?,
         FileType::Jsp => p.jsp(bom, end)?,
         FileType::Json | FileType::Jsonc => p.json(bom, end, ty == FileType::Jsonc)?,
@@ -198,6 +230,15 @@ pub fn parse(src: &[u8], ty: FileType) -> Result<Tree<'_>, SyntaxError> {
     }
     p.check_closed(1)?;
     p.close(end);
+    // Brackets match, so what is left is for the grammar of the language to say
+    let full = match ty {
+        FileType::Go => "go",
+        FileType::Java => "java",
+        FileType::Rbs => "rbs",
+        FileType::Python => "python",
+        _ => return Ok(Tree { src, nodes: p.nodes }),
+    };
+    strict::check(grammar::full(full).unwrap(), src)?;
     Ok(Tree { src, nodes: p.nodes })
 }
 

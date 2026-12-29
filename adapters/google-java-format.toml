@@ -1,6 +1,7 @@
 # Spotless's `googleJavaFormat()`. It has no settings, except that `aosp()` means 4 spaces.
 name = "google-java-format"
 extensions = ["java"]
+formatter = true
 fix = "./gradlew spotlessApply"
 always = true
 skip_if_contains = ["@formatter:off", "spotless:off"]
@@ -9,6 +10,8 @@ default_exclude = ["build/"]
 [[source]]
 files = ["build.gradle"]
 format = "gradle"
+search = "project"
+inherit = ["allprojects", "subprojects"]
 root = "spotless.java"
 require = "googleJavaFormat"
 

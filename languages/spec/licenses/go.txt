@@ -1,0 +1,9 @@
+The grammar of Go is adapted from "The Go Programming Language Specification"
+by The Go Authors, https://go.dev/ref/spec, which is licensed under the
+Creative Commons Attribution 4.0 International License:
+https://creativecommons.org/licenses/by/4.0/
+
+Changes were made: it is written in another notation, some rules are split,
+merged or added, and the tokens are described by rules of their own.
+The Go Authors do not endorse astint. The material comes without warranties,
+as described in the license.

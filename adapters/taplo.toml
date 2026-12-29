@@ -1,5 +1,6 @@
 name = "taplo"
 extensions = ["toml"]
+formatter = true
 fix = "taplo fmt {files}"
 always = true
 # `include` and `[[rule]]` narrow down the covered files
@@ -8,6 +9,7 @@ disable_if = ["include", "rule"]
 [[source]]
 files = [".taplo.toml", "taplo.toml"]
 format = "toml"
+search = "nearest"
 
 [[exclude]]
 path = "exclude"

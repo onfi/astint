@@ -1,0 +1,10 @@
+/* A quote right after a value transposes it. Anywhere else it starts a string */
+comment  ::= ('%{' [#x9#xD#x20]* #xA) (Char - '%}')* '%}' | '%' Line | '...' Line | '#' Line
+string   ::= '"' ('""' | [^"#xA])* '"' | "'" ("''" | [^'#xA])* "'"
+word     ::= W+ ('.' W+)* "'"*
+number   ::= [0-9] [0-9A-Za-z_]* ('.' [0-9A-Za-z_]*)? "'"*
+group    ::= '(' item* Round | '[' item* Square | '{' item* Curly
+Round    ::= ')' "'"*
+Square   ::= ']' "'"*
+Curly    ::= '}' "'"*
+punct    ::= ".'" | Symbol | '\'

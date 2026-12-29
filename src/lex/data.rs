@@ -1,6 +1,6 @@
 //! JSON, YAML, TOML
 
-use super::{Close, Parser, R, closer, err};
+use super::{Close, Parser, R, closer, err, grammar, strict};
 use crate::tree::{Kind, SyntaxError};
 use serde::de::{Deserialize, IgnoredAny};
 
@@ -82,6 +82,10 @@ fn in_yaml_text(src: &[u8], at: usize) -> bool {
 }
 
 fn toml_error(src: &[u8]) -> Option<SyntaxError> {
+    if let Err(e) = grammar::full("toml").map_or(Ok(()), |l| strict::check(l, src)) {
+        return Some(e);
+    }
+    // The grammar allows the same key twice
     let e = std::str::from_utf8(src).ok()?.parse::<toml::Table>().err()?;
     Some(SyntaxError { offset: e.span().map_or(0, |r| r.start), message: format!("invalid TOML: {}", e.message()) })
 }

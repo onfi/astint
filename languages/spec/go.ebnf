@@ -1,0 +1,112 @@
+/* Go, after the specification: https://go.dev/ref/spec (CC BY 4.0, by The Go Authors; adapted, see licenses/go.txt)
+   Names follow it too. Rules in CamelCase are syntax, and `skip` may come between their parts.
+   Rules in lower case are tokens. */
+
+/* A line break ends a statement after any of these. Anywhere else it is only space */
+skip        ::= [#x9#xD#x20#xA] | '//' [^#xA]* | '/*' (char - '*/')* '*/' | #xEF #xBB #xBF
+terminated  ::= identifier | number | string_lit | rune_lit | 'break' | 'continue' | 'fallthrough' | 'return' | '++' | '--' | ')' | ']' | '}'
+newline     ::= #xA
+
+char        ::= [#x0-#x7F] | [#xC0-#xFF] [#x80-#xBF]* | [#x80-#xBF]
+letter      ::= [A-Za-z_#x80-#xFF]
+identifier  ::= (letter (letter | [0-9])*) - (keyword - (keyword (letter | [0-9])))
+keyword     ::= 'break' | 'case' | 'chan' | 'const' | 'continue' | 'default' | 'defer' | 'else' | 'fallthrough' | 'for' | 'func' | 'goto' | 'go' | 'if' | 'import' | 'interface' | 'map' | 'package' | 'range' | 'return' | 'select' | 'struct' | 'switch' | 'type' | 'var'
+number      ::= '0' [xX] ([0-9A-Fa-f_.])* ([pP] [+-]? [0-9_]+)? 'i'? | '0' [bBoO] [0-9_]+ 'i'? | ([0-9] [0-9_]* ('.' [0-9_]*)? | '.' [0-9] [0-9_]*) ([eE] [+-]? [0-9_]+)? 'i'?
+rune_lit    ::= "'" ('\' char [0-9A-Fa-f]* | char - ['\#xA]) "'"
+string_lit  ::= '`' [^`]* '`' | '"' ('\' char | [^"\#xA])* '"'
+
+file        ::= PackageClause Eos (ImportDecl Eos)* (TopLevelDecl Eos)* End
+Eos         ::= ';' | newline | End
+PackageClause ::= 'package' identifier
+ImportDecl  ::= 'import' (ImportSpec | '(' (ImportSpec Separator)* ImportSpec? ')')
+ImportSpec  ::= ('.' | identifier)? string_lit
+Separator   ::= ';' | newline
+
+TopLevelDecl ::= Declaration | FunctionDecl | MethodDecl
+Declaration ::= ConstDecl | TypeDecl | VarDecl
+ConstDecl   ::= 'const' (ConstSpec | '(' (ConstSpec Separator)* ConstSpec? ')')
+ConstSpec   ::= IdentifierList (Type? '=' ExpressionList)?
+IdentifierList ::= identifier (',' identifier)*
+ExpressionList ::= Expression (',' Expression)*
+TypeDecl    ::= 'type' (TypeSpec | '(' (TypeSpec Separator)* TypeSpec? ')')
+TypeSpec    ::= identifier TypeParameters? '='? Type
+TypeParameters ::= '[' TypeParamDecl (',' TypeParamDecl)* ','? ']'
+TypeParamDecl ::= IdentifierList TypeElem
+VarDecl     ::= 'var' (VarSpec | '(' (VarSpec Separator)* VarSpec? ')')
+VarSpec     ::= IdentifierList (Type ('=' ExpressionList)? | '=' ExpressionList)
+FunctionDecl ::= 'func' identifier TypeParameters? Signature Block?
+MethodDecl  ::= 'func' Parameters identifier TypeParameters? Signature Block?
+
+Signature   ::= Parameters Result?
+Result      ::= Parameters | Type
+Parameters  ::= '(' (ParameterDecl (',' ParameterDecl)* ','?)? ')'
+ParameterDecl ::= identifier '...'? Type | '...'? Type
+
+Type        ::= TypeName TypeArgs? | TypeLit | '(' Type ')'
+TypeName    ::= identifier ('.' identifier)?
+TypeArgs    ::= '[' Type (',' Type)* ','? ']'
+TypeLit     ::= SliceType | ArrayType | StructType | PointerType | FunctionType | InterfaceType | MapType | ChannelType
+SliceType   ::= '[' ']' Type
+ArrayType   ::= '[' ('...' | Expression) ']' Type
+StructType  ::= 'struct' '{' (FieldDecl Separator)* FieldDecl? '}'
+FieldDecl   ::= (IdentifierList Type | EmbeddedField) string_lit?
+EmbeddedField ::= '*'? TypeName TypeArgs?
+PointerType ::= '*' Type
+FunctionType ::= 'func' Signature
+InterfaceType ::= 'interface' '{' (InterfaceElem Separator)* InterfaceElem? '}'
+InterfaceElem ::= identifier Signature | TypeElem
+TypeElem    ::= TypeTerm ('|' TypeTerm)*
+TypeTerm    ::= '~'? Type
+MapType     ::= 'map' '[' Type ']' Type
+ChannelType ::= 'chan' '<-'? Type | '<-' 'chan' Type
+
+Block       ::= '{' StatementList '}'
+StatementList ::= (Statement? Separator)* Statement?
+Statement   ::= LabeledStmt | Declaration | ReturnStmt | BranchStmt | GoStmt | DeferStmt | Block | IfStmt | SwitchStmt | SelectStmt | ForStmt | SimpleStmt
+LabeledStmt ::= identifier ':' Statement?
+ReturnStmt  ::= 'return' ExpressionList?
+BranchStmt  ::= ('break' | 'continue' | 'goto') identifier? | 'fallthrough'
+GoStmt      ::= 'go' Expression
+DeferStmt   ::= 'defer' Expression
+SimpleStmt  ::= ShortVarDecl | Assignment | SendStmt | IncDecStmt | Expression
+ShortVarDecl ::= ExpressionList ':=' ExpressionList
+Assignment  ::= ExpressionList assign_op ExpressionList
+assign_op   ::= '=' | '+=' | '-=' | '|=' | '^=' | '*=' | '/=' | '%=' | '<<=' | '>>=' | '&^=' | '&='
+SendStmt    ::= Expression '<-' Expression
+IncDecStmt  ::= Expression ('++' | '--')
+IfStmt      ::= 'if' (HeaderStmt? Separator)? HeaderExpr Block ('else' (IfStmt | Block))?
+SwitchStmt  ::= 'switch' (HeaderStmt? Separator)? HeaderStmt? '{' CaseClause* '}'
+CaseClause  ::= ('case' ExpressionList | 'default') ':' StatementList
+SelectStmt  ::= 'select' '{' CommClause* '}'
+CommClause  ::= ('case' SimpleStmt | 'default') ':' StatementList
+ForStmt     ::= 'for' (RangeClause | ForClause | HeaderExpr)? Block
+ForClause   ::= HeaderStmt? Separator HeaderExpr? Separator HeaderStmt?
+RangeClause ::= (HeaderList ('=' | ':='))? 'range' HeaderExpr
+
+Expression  ::= UnaryExpr | Expression binary_op UnaryExpr
+binary_op   ::= '||' | '&&' | '==' | '!=' | '<=' | '>=' | '<<' | '>>' | '&^' | '<' | '>' | '+' | '-' | '|' | '^' | '*' | '/' | '%' | '&'
+UnaryExpr   ::= unary_op UnaryExpr | PrimaryExpr
+unary_op    ::= '<-' | '+' | '-' | '!' | '^' | '*' | '&' | '~'
+PrimaryExpr ::= Operand | PrimaryExpr Selector | PrimaryExpr Slice | PrimaryExpr Index | PrimaryExpr TypeAssertion | PrimaryExpr Arguments
+Operand     ::= CompositeLit | FunctionLit | BasicLit | TypeLit | identifier | '(' (Expression | Type) ')'
+BasicLit    ::= number | string_lit | rune_lit
+FunctionLit ::= 'func' Signature Block
+CompositeLit ::= LiteralType LiteralValue
+LiteralType ::= SliceType | ArrayType | StructType | MapType | TypeName TypeArgs?
+LiteralValue ::= '{' (KeyedElement (',' KeyedElement)* ','?)? '}'
+KeyedElement ::= Element (':' Element)?
+Element     ::= LiteralValue | Expression
+Selector    ::= '.' identifier
+Index       ::= '[' (Expression | Type) (',' (Expression | Type))* ','? ']'
+Slice       ::= '[' Expression? ':' (Expression (':' Expression)?)? ']'
+TypeAssertion ::= '.' '(' ('type' | Type) ')'
+Arguments   ::= '(' ((Expression | Type) (',' (Expression | Type))* '...'? ','?)? ')'
+
+/* Before the `{` of `if`, `for` and `switch`, `T {` is not a literal */
+HeaderStmt  ::= HeaderList ':=' HeaderList | HeaderList assign_op HeaderList | HeaderExpr '<-' HeaderExpr | HeaderExpr ('++' | '--') | HeaderExpr
+HeaderList  ::= HeaderExpr (',' HeaderExpr)*
+HeaderExpr  ::= HeaderUnary | HeaderExpr binary_op HeaderUnary
+HeaderUnary ::= unary_op HeaderUnary | HeaderPrimary
+HeaderPrimary ::= HeaderOperand | HeaderPrimary Selector | HeaderPrimary Slice | HeaderPrimary Index | HeaderPrimary TypeAssertion | HeaderPrimary Arguments
+HeaderOperand ::= HeaderLit | FunctionLit | BasicLit | TypeLit | identifier | '(' (Expression | Type) ')'
+HeaderLit   ::= (SliceType | ArrayType | StructType | MapType) LiteralValue

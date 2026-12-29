@@ -1,0 +1,70 @@
+/* GraphQL, after its specification: https://spec.graphql.org/ (OWFa 1.0, Copyright (c) GraphQL contributors)
+   Names follow it too. `Const` stands for values without variables. */
+
+skip        ::= [#x9#xA#xD#x20,] | '#' [^#xA#xD]* | #xEF #xBB #xBF
+char        ::= [#x0-#x7F] | [#xC0-#xFF] [#x80-#xBF]* | [#x80-#xBF]
+hex         ::= [0-9A-Fa-f]
+word        ::= [A-Za-z0-9_]
+name        ::= [A-Za-z_] word*
+fragment_name ::= name - ('on' ('' - word))
+enum_value  ::= name - (('true' | 'false' | 'null') ('' - word))
+integer     ::= '-'? ('0' | [1-9] [0-9]*)
+number      ::= integer ('.' [0-9]+)? ([eE] [+-]? [0-9]+)? ('' - (word | '.'))
+string      ::= '"""' ('\"""' | char - '"""')* '"""' | '"' ('\u{' hex+ '}' | '\u' hex hex hex hex | '\' ["\/bfnrt] | char - ["\#xA#xD])* '"'
+not_body    ::= '' - '{'
+
+file        ::= Definition+ End
+Definition  ::= OperationDefinition | FragmentDefinition | TypeSystemDefinition | TypeSystemExtension
+OperationDefinition ::= string? OperationType name? VariablesDefinition? Directives? SelectionSet | SelectionSet
+OperationType ::= 'query' | 'mutation' | 'subscription'
+SelectionSet ::= '{' Selection* '}'
+Selection   ::= Field | FragmentSpread | InlineFragment
+Field       ::= Alias? name Arguments? Directives? SelectionSet?
+Alias       ::= name ':'
+Arguments   ::= '(' Argument+ ')'
+Argument    ::= name ':' Value
+FragmentSpread ::= '...' fragment_name Directives?
+InlineFragment ::= '...' TypeCondition? Directives? SelectionSet
+FragmentDefinition ::= string? 'fragment' fragment_name VariablesDefinition? TypeCondition Directives? SelectionSet
+TypeCondition ::= 'on' NamedType
+Value       ::= Variable | Literal | '[' Value* ']' | '{' (name ':' Value)* '}'
+Literal     ::= number | string | 'true' | 'false' | 'null' | enum_value
+Const       ::= Literal | '[' Const* ']' | '{' (name ':' Const)* '}'
+VariablesDefinition ::= '(' VariableDefinition+ ')'
+VariableDefinition ::= string? Variable ':' Type DefaultValue? ConstDirectives?
+Variable    ::= '$' name
+DefaultValue ::= '=' Const
+Type        ::= NamedType '!'? | '[' Type ']' '!'?
+NamedType   ::= name
+Directives  ::= ('@' name Arguments?)+
+ConstDirectives ::= ('@' name ('(' (name ':' Const)+ ')')?)+
+
+TypeSystemDefinition ::= SchemaDefinition | ScalarTypeDefinition | ObjectTypeDefinition | InterfaceTypeDefinition | UnionTypeDefinition | EnumTypeDefinition | InputObjectTypeDefinition | DirectiveDefinition
+SchemaDefinition ::= string? 'schema' ConstDirectives? RootOperations
+RootOperations ::= '{' (OperationType ':' NamedType)+ '}'
+ScalarTypeDefinition ::= string? 'scalar' name ConstDirectives?
+ObjectTypeDefinition ::= string? 'type' name ImplementsInterfaces? ConstDirectives? (FieldsDefinition | not_body)
+InterfaceTypeDefinition ::= string? 'interface' name ImplementsInterfaces? ConstDirectives? (FieldsDefinition | not_body)
+ImplementsInterfaces ::= 'implements' '&'? NamedType ('&' NamedType)*
+FieldsDefinition ::= '{' FieldDefinition+ '}'
+FieldDefinition ::= string? name ArgumentsDefinition? ':' Type ConstDirectives?
+ArgumentsDefinition ::= '(' InputValueDefinition+ ')'
+InputValueDefinition ::= string? name ':' Type DefaultValue? ConstDirectives?
+UnionTypeDefinition ::= string? 'union' name ConstDirectives? UnionMemberTypes?
+UnionMemberTypes ::= '=' '|'? NamedType ('|' NamedType)*
+EnumTypeDefinition ::= string? 'enum' name ConstDirectives? (EnumValuesDefinition | not_body)
+EnumValuesDefinition ::= '{' (string? enum_value ConstDirectives?)+ '}'
+InputObjectTypeDefinition ::= string? 'input' name ConstDirectives? (InputFieldsDefinition | not_body)
+InputFieldsDefinition ::= '{' InputValueDefinition+ '}'
+DirectiveDefinition ::= string? 'directive' '@' name ArgumentsDefinition? ConstDirectives? 'repeatable'? 'on' '|'? DirectiveLocation ('|' DirectiveLocation)*
+DirectiveLocation ::= 'QUERY' | 'MUTATION' | 'SUBSCRIPTION' | 'FIELD' | 'FRAGMENT_DEFINITION' | 'FRAGMENT_SPREAD' | 'INLINE_FRAGMENT' | 'VARIABLE_DEFINITION' | 'SCHEMA' | 'SCALAR' | 'OBJECT' | 'FIELD_DEFINITION'
+              | 'ARGUMENT_DEFINITION' | 'INTERFACE' | 'UNION' | 'ENUM' | 'ENUM_VALUE' | 'INPUT_OBJECT' | 'INPUT_FIELD_DEFINITION' | 'DIRECTIVE_DEFINITION'
+
+TypeSystemExtension ::= 'extend' (SchemaExtension | ScalarTypeExtension | ObjectTypeExtension | UnionTypeExtension | EnumTypeExtension | InputObjectTypeExtension | DirectiveExtension)
+SchemaExtension ::= 'schema' (ConstDirectives? RootOperations | ConstDirectives not_body)
+ScalarTypeExtension ::= 'scalar' name ConstDirectives
+ObjectTypeExtension ::= ('type' | 'interface') name (ImplementsInterfaces? ConstDirectives? FieldsDefinition | ImplementsInterfaces? ConstDirectives not_body | ImplementsInterfaces not_body)
+UnionTypeExtension ::= 'union' name (ConstDirectives? UnionMemberTypes | ConstDirectives)
+EnumTypeExtension ::= 'enum' name (ConstDirectives? EnumValuesDefinition | ConstDirectives not_body)
+InputObjectTypeExtension ::= 'input' name (ConstDirectives? InputFieldsDefinition | ConstDirectives not_body)
+DirectiveExtension ::= 'directive' '@' name ConstDirectives

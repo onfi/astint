@@ -1,0 +1,15 @@
+files    ::= '.xml' | '.xsd' | '.xsl' | '.xslt' | '.svg' | '.wsdl' | '.csproj' | '.vbproj' | '.fsproj' | '.vcxproj' | '.props' | '.targets' | '.nuspec' | '.resx' | '.xaml' | '.axml' | '.plist' | '.storyboard' | '.xib' | '.rss' | '.atom' | '.xliff' | '.xlf' | '.iml'
+quiet_if ::= '{{' | '{%' | '<%' | '${' | '$!' | '<#' | '@@' | 'bplist00'
+file     ::= item*
+item     ::= newline | space | comment | raw | element
+comment  ::= '<!--' (Char - '-->')* '-->'
+raw      ::= '<![CDATA[' (Char - ']]>')* ']]>' | '<?' (Char - '?>')* '?>' | '<!DOCTYPE' (Subset | Value | [^>"'#x5B])* '>'
+Subset   ::= '[' ('<!--' (Char - '-->')* '-->' | Value | [^#x5D"'])* ']'
+/* The end tag must have the same name */
+Empty    ::= '<' Name Attribute* S? '/>'
+element  ::= Empty | ('<' <n: Name> Attribute* S? '>') (item | text)* ('</' <n> S? '>')
+Attribute ::= S Name S? '=' S? Value
+Value    ::= '"' [^"]* '"' | "'" [^']* "'"
+Name     ::= [A-Za-z_:#x80-#xFF] [A-Za-z0-9_:.#x80-#xFF-]*
+S        ::= [#x9#xA#xD#x20]+
+text     ::= ([^<&] | '&' '#'? [A-Za-z0-9_:.-]+ ';')+

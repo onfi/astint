@@ -1,0 +1,80 @@
+/* RBS, after its documentation and parser: https://github.com/ruby/rbs (BSD-2-Clause, Copyright (c) Soutaro Matsumoto) */
+
+skip        ::= [#x9#xA#xD#x20] | '#' [^#xA]* | #xEF #xBB #xBF
+word        ::= [A-Za-z0-9_#x80-#xFF]
+start       ::= [A-Za-z_#x80-#xFF]
+keyword     ::= ('alias' | 'attr_accessor' | 'attr_reader' | 'attr_writer' | 'as' | 'bool' | 'bot' | 'class' | 'def' | 'end' | 'extend' | 'false' | 'include' | 'instance' | 'interface' | 'in' | 'module' | 'nil' | 'out' | 'prepend' | 'private' | 'public' | 'self' | 'singleton' | 'top' | 'true' | 'type' | 'unchecked' | 'untyped' | 'use' | 'void' | '__todo__') ('' - word)
+constant    ::= [A-Z] word*
+interface   ::= '_' [A-Z] word*
+alias       ::= ([a-z] word*) - keyword
+ivar        ::= '@' start word*
+cvar        ::= '@@' start word*
+global      ::= '$' (start word* | [0-9]+ | '-' word | [~*$?!@\/;,.=:<>"&'`+])
+quoted      ::= '`' [^ :`] [^`]* '`'
+method_name ::= start word* ([!=] | '?')? | quoted | '[]=' | '[]' | '===' | '==' | '=~' | '!=' | '!~' | '!' | '<=>' | '<<' | '<=' | '<' | '>>' | '>=' | '>' | '+@' | '-@' | '+' | '-' | '**' | '*' | '/' | '%' | '~' | '|' | '&' | '^' | '`'
+param_name  ::= start word* '!'? | quoted
+/* Its colon follows right away */
+key         ::= (start word* '!'? | quoted) '?'? ('' - ('' - (':' - '::')))
+integer     ::= [+-]? [0-9] [0-9_]*
+string      ::= '"' ('\' [#x0-#xFF] | [^"\])* '"' | "'" ("\'" | '\\' | [^'])* "'"
+symbol      ::= ':' (string | '@'? '@'? start word* [!?=]? | '$' (start word* | [0-9]+ | '-' word | [~*$?!@\/;,.=:<>"&'`+])
+              | '[]=' | '[]' | '===' | '==' | '=~' | '!=' | '!~' | '!' | '<=>' | '<<' | '<=' | '<' | '>>' | '>=' | '>' | '+@' | '-@' | '+' | '-' | '**' | '*' | '/' | '%' | '~' | '|' | '&' | '^' | '`')
+annotation  ::= '%a{' [^}]* '}' | '%a(' [^)]* ')' | '%a[' [^#x5D]* ']' | '%a|' [^|]* '|' | '%a<' [^>]* '>'
+
+file        ::= UseDirective* Declaration* End
+UseDirective ::= 'use' UseClause (',' UseClause)*
+UseClause   ::= Namespace? (constant | interface | alias) ('as' (constant | interface | alias))? | Namespace '*'
+Namespace   ::= '::' (constant '::')* | (constant '::')+
+
+Declaration ::= annotation* (ConstantDecl | GlobalDecl | TypeAliasDecl | InterfaceDecl | ModuleDecl | ClassDecl)
+ConstantDecl ::= ClassName ':' Type
+GlobalDecl  ::= global ':' Type
+TypeAliasDecl ::= 'type' Namespace? alias ModuleTypeParams? '=' Type
+InterfaceDecl ::= 'interface' Namespace? interface ModuleTypeParams? InterfaceMember* 'end'
+InterfaceMember ::= annotation* (InterfaceMethod | 'include' InterfaceName TypeArguments? | 'alias' method_name method_name)
+InterfaceMethod ::= 'def' method_name ':' MethodTypes
+ModuleDecl  ::= 'module' ClassName '=' ClassName | 'module' ClassName ModuleTypeParams? (':' ModuleSelfType (',' ModuleSelfType)*)? Member* 'end'
+ModuleSelfType ::= (ClassName | InterfaceName) TypeArguments? | 'singleton' '(' ClassName ')'
+ClassDecl   ::= 'class' ClassName '=' ClassName | 'class' ClassName ModuleTypeParams? ('<' ClassName TypeArguments?)? Member* 'end'
+ClassName   ::= Namespace? constant
+InterfaceName ::= Namespace? interface
+
+Member      ::= Declaration | annotation* (MethodMember | AttributeMember | MixinMember | AliasMember) | VariableMember | 'public' | 'private'
+MethodMember ::= ('public' | 'private')? 'def' ('self' '.')? method_name ':' MethodTypes | 'def' 'self' '?' '.' method_name ':' MethodTypes
+MethodTypes ::= Overload ('|' Overload)* ('|' '...')? | '...'
+Overload    ::= annotation* MethodTypeParams? Parameters? Block? '->' Optional
+AttributeMember ::= ('public' | 'private')? ('attr_reader' | 'attr_writer' | 'attr_accessor') ('self' '.')? method_name ('(' ivar? ')')? ':' Type
+MixinMember ::= ('include' | 'extend' | 'prepend') (ClassName | InterfaceName) TypeArguments?
+AliasMember ::= 'alias' method_name method_name | 'alias' 'self' '.' method_name 'self' '.' method_name
+VariableMember ::= (ivar | 'self' '.' ivar | cvar) ':' Type
+
+ModuleTypeParams ::= '[' ModuleTypeParam (',' ModuleTypeParam)* ','? ']'
+ModuleTypeParam ::= 'unchecked'? ('in' | 'out')? constant Bound* ('=' Type)?
+MethodTypeParams ::= '[' MethodTypeParam (',' MethodTypeParam)* ','? ']'
+MethodTypeParam ::= constant Bound*
+Bound       ::= ('<' | '>') Type
+TypeArguments ::= '[' Type (',' Type)* ','? ']'
+
+Type        ::= Intersection ('|' Intersection)*
+Intersection ::= Optional ('&' Optional)*
+Optional    ::= SimpleType '?'?
+SimpleType  ::= '(' Type ')' | BaseType | Literal | TypeName TypeArguments? | Singleton | Tuple | Record | Proc
+BaseType    ::= 'bool' | 'bot' | 'class' | 'instance' | 'nil' | 'self' | 'top' | 'void' | 'untyped' | '__todo__'
+Literal     ::= integer | string | symbol | 'true' | 'false'
+TypeName    ::= Namespace? (constant | interface | alias)
+Singleton   ::= 'singleton' '(' ClassName ')' TypeArguments?
+Tuple       ::= '[]' | '[' ']' | '[' Type (',' Type)* ','? ']'
+Record      ::= '{' '}' | '{' RecordField (',' RecordField)* ','? '}'
+RecordField ::= '?'? (key ':' | Literal '=>') Type
+Proc        ::= '^' Parameters? SelfBinding? Block? '->' Optional
+Block       ::= '?'? '{' Parameters? SelfBinding? '->' Optional '}'
+SelfBinding ::= '[' 'self' ':' Type ']'
+
+Parameters  ::= '(' ')' | '(' '?' ')' | '(' (Required | OptionalParams | Rest | Keywords) ','? ')'
+Required    ::= Param (',' Param)* (',' (OptionalParams | Rest | Keywords))?
+OptionalParams ::= '?' Param (',' '?' Param)* (',' (Rest | Trailing | Keywords))?
+Rest        ::= '*' Param (',' (Trailing | Keywords))?
+Trailing    ::= Param (',' Param)* (',' Keywords)?
+Keywords    ::= KeywordParam (',' KeywordParam)*
+KeywordParam ::= '?'? key ':' Param | '**' Param
+Param       ::= Type param_name?

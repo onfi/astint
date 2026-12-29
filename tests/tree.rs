@@ -1,7 +1,7 @@
 //! Lossless trees, and detection of syntax errors.
 
 use astint::tree::{Kind, Lang, Tree};
-use astint::{FileType, parse};
+use astint::{DocStyle, FileType, parse};
 
 const SAMPLES: &[(FileType, &str)] = &[
     (FileType::Js, "const r = a / b / c<<d; r <<= 1<<n; if (x) /re[/]g/.test(y); const t = `a${`b${c}`}d`;\nx = { a: 1 }\n/foo'/.test(z)\n"),
@@ -10,10 +10,11 @@ const SAMPLES: &[(FileType, &str)] = &[
     (FileType::Tsx, "const f = <T,>(x: T) => <Foo<string> a={x} {...p}>{/* c */}</Foo>;\n"),
     (FileType::Java, "class A { char c = '\\''; String s = \"\"\"\n  a \"b\" {\n  \"\"\"; Map<String, List<X>> m; }\n"),
     (FileType::Rust, "fn f<'a>(x: &'a str) -> char { let r = r#\"a\"b\"#; /* a /* b */ c */ 'x: loop { break 'x } '\\u{1F600}' }\n"),
-    (FileType::Go, "func f() { s := `a\n\"`; r := '\\''; m := map[string]int{\"a\": 1} }\n"),
+    (FileType::Go, "package a; func f() { s := `a\n\"`; r := '\\''; m := map[string]int{\"a\": 1} }\n"),
     (FileType::Python, "def f(x):\n    y = f\"{x['a']!r:>{w}} {{}} {x:%H:%M}\"\n    if x:\n        return \"\"\"a\n b\"\"\"\n    return [\n1]\nz = 1\n"),
     (FileType::Php, "<p><?php if ($a) { ?><b><?= \"x {$a['b']} $c\" ?></b><?php } // c ?>\n<?php $s = <<<EOT\n  {$x->y(\"z\")}\n  EOT;\n#[Attr(1)]\nfn() => 1;\n"),
     (FileType::Ruby, "def self.x=; end\na :$\", :$/, :$-w\nundef =~ if b\nalias << push\ndef a? = 1\ndef b=(v)\n  return if v\n  x = if v then 1 else 2 end\n  puts <<~A, <<-'B' if v\n    #{v.map do |i| \"#{i}\" end}\n  A\n    #{no\n  B\n  %w[a b].each { |c| c =~ /#{c}\\// }\n  while v do v = v / 2 end\n  { if: 1, end: :class }.end\nend\n"),
+    (FileType::Rbs, "# c\nmodule A = B\n$\": String\n$x: Integer\n%a{d: e f} class E < F::G end\n%a{pure} class A::B < C[Integer]\n  def class: (*untyped, ?end: Integer) -> void\n           | ...\n  private def []=: [T] (T, \"a)\") { (T) -> void } -> self?\n  attr_reader end: Hash[Symbol, { class: 1,\n    end: :end }]\n  def self?.`: (?) -> A::B\n  interface _I\n  end\nend\n"),
     (FileType::Erb, "<%# c %><% xs.each do |x| -%>\n<%= form_with(a: \"#{x}\") do |f| %><p>it's</p><% end %>\n<% end %><%% raw %>\n"),
     (FileType::Jsp, "<%@ page x=\"y\" %><%-- c --%><% if (a) { %><p>it's</p><%= b(\"%\") %><% } else { // c %><b/><% } %>\n"),
     (FileType::Vue, "<script setup lang=\"ts\">\nconst a = 1 < 2\n</script>\n<template>\n  <p :a=\"b > 1\" @click=\"c({ d: 'e' })\">it's {{ f ? 'g' : \"h\" }}<template #x></template></p>\n</template>\n<style scoped>\n.a { background: url(data:x;//y'); }\n</style>\n"),
@@ -51,7 +52,7 @@ fn round_trip() {
             }
         }
     }
-    for ty in SAMPLES.iter().map(|s| s.0).filter(|t| *t != FileType::Vue) {
+    for ty in SAMPLES.iter().map(|s| s.0).filter(|t| !matches!(t, FileType::Vue | FileType::Go)) {
         check(&parse(b"", ty).unwrap());
     }
 }
@@ -129,4 +130,40 @@ fn languages_nest_in_one_tree() {
     let b = (0..t.nodes.len()).find(|&i| t.text(i) == b"b" && t.is_leaf(i)).unwrap();
     let path: Vec<_> = t.ancestors(b).map(|i| t.nodes[i].kind).collect();
     assert_eq!(path, [Kind::Interpolation, Kind::String, Kind::Block, Kind::Root]);
+}
+
+/// Documentation is a tree as well, and gives back its text like any other.
+#[test]
+fn documentation() {
+    let java = "/**\n * Does {@code @x\n * @y}.\n * @param a the a\n * @throws X y\n */\nvoid f() {}\n";
+    let php = "<?php /** @param array<int, A> $a b */ function f() {}\n";
+    let py = "def f():\n    r\"\"\"Doc.\n\n    :param int d: y\n    Args:\n        a (int): x\n          more\n\n    Parameters\n    ----------\n    b, *c : int\n\n    Returns:\n    \"\"\"\nx = \"no\"\n";
+    for (ty, style, src, names) in [
+        (FileType::Java, DocStyle::Pep257, java, &["@param", "a", "@throws"][..]),
+        (FileType::Php, DocStyle::Pep257, php, &["@param", "$a"]),
+        (FileType::Python, DocStyle::Pep257, py, &[]),
+        (FileType::Python, DocStyle::Google, py, &["Args", "a", "Returns"]),
+        (FileType::Python, DocStyle::Numpy, py, &["Parameters", "b", "c", "Returns"]),
+        (FileType::Python, DocStyle::Sphinx, py, &["param", "d"]),
+    ] {
+        for src in [src.to_string(), src.replace('\n', "\r\n")] {
+            let t = parse(src.as_bytes(), ty).unwrap();
+            let docs: Vec<Tree> = (0..t.nodes.len()).filter_map(|i| t.doc(i, style)).collect();
+            assert_eq!(docs.len(), 1, "{src}");
+            check(&docs[0]);
+            let words: Vec<_> = docs[0].leaves().filter(|&l| docs[0].nodes[l].kind == Kind::Word).map(|l| String::from_utf8_lossy(docs[0].text(l)).into_owned()).collect();
+            assert_eq!(words, names, "{style:?} {}", docs[0].dump());
+        }
+    }
+    // Cut off anywhere, it must neither panic nor lose anything
+    let java = &java[3..java.find("*/").unwrap()];
+    let php = " @param array{a: 'x', b: callable(int $c): A<$this>} &...$é x {@code } @param é|\"b $c";
+    let py = "Args:\n  é (a): b\n  c\n\nParameters\n---\na, : b\n\n:param `x: y` *z: w\n:";
+    for (lang, text, open, close) in [(Lang::Java, java, "/**", "*/"), (Lang::Php, php, "/**", "*/"), (Lang::Python, py, "'''", "'''")] {
+        for (i, _) in text.char_indices() {
+            for style in [DocStyle::Pep257, DocStyle::Google, DocStyle::Numpy, DocStyle::Sphinx] {
+                check(&astint::lex::doc::parse(&format!("{open}{}{close}", &text[..i]), lang, style));
+            }
+        }
+    }
 }

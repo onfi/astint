@@ -1,0 +1,46 @@
+/* Lua, after "The Complete Syntax of Lua": https://www.lua.org/manual/5.5/manual.html#9 (MIT, Copyright (c) Lua.org, PUC-Rio)
+   It covers 5.1 to 5.5, so `goto` and `global` can also be names. Precedence makes no difference to what is correct. */
+
+skip        ::= [#x9-#xD#x20] | '--[' <e: '='*> '[' (char - (']' <e> ']'))* ']' <e> ']' | '--' [^#xA]* | #xEF #xBB #xBF
+char        ::= [#x0-#xFF]
+word        ::= [A-Za-z0-9_#x80-#xFF]
+keyword     ::= ('and' | 'break' | 'do' | 'elseif' | 'else' | 'end' | 'false' | 'for' | 'function' | 'if' | 'in' | 'local' | 'nil' | 'not' | 'or' | 'repeat' | 'return' | 'then' | 'true' | 'until' | 'while') ('' - word)
+name        ::= ([A-Za-z_#x80-#xFF] word*) - keyword
+numeral     ::= ('0' [xX] ([0-9A-Fa-f]+ ('.' [0-9A-Fa-f]*)? | '.' [0-9A-Fa-f]+) ([pP] [+-]? [0-9]+)? | ([0-9]+ ('.' [0-9]*)? | '.' [0-9]+) ([eE] [+-]? [0-9]+)?) suffix ('' - (word | '.'))
+/* LuaJIT has numbers such as `1ULL` and `2i` */
+suffix      ::= ("ull"i | "ll"i | "i"i)?
+string      ::= '[' <f: '='*> '[' (char - (']' <f> ']'))* ']' <f> ']' | '"' ('\z' [#x9-#xD#x20]* | '\' char | [^"\#xA])* '"' | "'" ('\z' [#x9-#xD#x20]* | '\' char | [^'\#xA])* "'"
+shebang     ::= '#' [^#xA]*
+
+file        ::= shebang? Block? End
+Block       ::= Stat+ RetStat? | RetStat
+Stat        ::= ';' | VarList '=' ExpList | FunctionCall | Label | 'break' | 'goto' name | 'do' Block? 'end' | 'while' Exp 'do' Block? 'end' | 'repeat' Block? 'until' Exp
+              | 'if' Exp 'then' Block? ('elseif' Exp 'then' Block?)* ('else' Block?)? 'end'
+              | 'for' name '=' Exp ',' Exp (',' Exp)? 'do' Block? 'end' | 'for' NameList 'in' ExpList 'do' Block? 'end'
+              | 'function' FuncName FuncBody | ('local' | 'global') 'function' name FuncBody
+              | ('local' | 'global') AttNameList ('=' ExpList)? | 'global' Attrib? '*'
+AttNameList ::= Attrib? name Attrib? (',' name Attrib?)*
+Attrib      ::= '<' name '>'
+RetStat     ::= 'return' ExpList? ';'?
+Label       ::= '::' name '::'
+FuncName    ::= name ('.' name)* (':' name)?
+VarList     ::= Var (',' Var)*
+Var         ::= name | PrefixExp '[' Exp ']' | PrefixExp '.' name
+NameList    ::= name (',' name)*
+ExpList     ::= Exp (',' Exp)*
+Exp         ::= UnaryExp (BinOp UnaryExp)*
+UnaryExp    ::= UnOp* SimpleExp
+SimpleExp   ::= 'nil' | 'false' | 'true' | numeral | string | '...' | FunctionDef | PrefixExp | TableConstructor
+PrefixExp   ::= Var | FunctionCall | '(' Exp ')'
+FunctionCall ::= PrefixExp Args | PrefixExp ':' name Args
+Args        ::= '(' ExpList? ')' | TableConstructor | string
+FunctionDef ::= 'function' FuncBody
+FuncBody    ::= '(' ParList? ')' Block? 'end'
+ParList     ::= NameList (',' VarargParam)? | VarargParam
+VarargParam ::= '...' name?
+TableConstructor ::= '{' FieldList? '}'
+FieldList   ::= Field (FieldSep Field)* FieldSep?
+Field       ::= '[' Exp ']' '=' Exp | name '=' Exp | Exp
+FieldSep    ::= ',' | ';'
+BinOp       ::= '+' | '-' | '*' | '/' | '//' | '^' | '%' | '&' | '~' | '|' | '>>' | '<<' | '..' | '<' | '<=' | '>' | '>=' | '==' | '~=' | 'and' | 'or'
+UnOp        ::= '-' | 'not' | '#' | '~'

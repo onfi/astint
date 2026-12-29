@@ -1,0 +1,8 @@
+extends  ::= 'lisp'
+files    ::= '.el'
+comment  ::= ';' Line
+raw      ::= Never
+/* The characters `?(` and `?\C-(` */
+char     ::= '?' ('\^' ('\' Char | Char) | ('\' [CMSHsA] '-')* '\' Char | ('\' [CMSHsA] '-')+ Char | Char)
+word     ::= ('\' Char | [^()#x5B#x5D"';`,?\#x0-#x20]) ('\' Char | [^()#x5B#x5D"';`,\#x0-#x20])*
+punct    ::= [',;`]

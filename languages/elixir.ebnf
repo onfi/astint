@@ -1,0 +1,23 @@
+files         ::= '.ex' | '.exs'
+comment       ::= '#' Line
+string        ::= '"""' Text3 '"""' | "'''" (interpolation | Escape | Char - "'''")* "'''"
+                | ('~' [a-z] '"""') Text3 '"""' | ('~' [A-Z]+ '"""') ('\"""' | Char - '"""')* '"""'
+                | ('~' [a-z] "'''") (interpolation | Escape | Char - "'''")* "'''" | ('~' [A-Z]+ "'''") ("\'''" | Char - "'''")* "'''"
+                | ('~' [a-z] '/') (interpolation | Escape | [^/\])* '/' | ('~' [A-Z]+ '/') ('\/' | [^/])* '/'
+                | ('~' [a-z] '|') (interpolation | Escape | [^|\])* '|' | ('~' [A-Z]+ '|') ('\|' | [^|])* '|'
+                | ('~' [a-z] '"') (interpolation | Escape | [^"\])* '"' | ('~' [A-Z]+ '"') ('\"' | [^"])* '"'
+                | ('~' [a-z] "'") (interpolation | Escape | [^'\])* "'" | ('~' [A-Z]+ "'") ("\'" | [^'])* "'"
+                | ('~' [a-z] '(') (interpolation | Escape | [^)\])* ')' | ('~' [A-Z]+ '(') ('\)' | [^)])* ')'
+                | ('~' [a-z] '[') (interpolation | Escape | [^#x5D\])* ']' | ('~' [A-Z]+ '[') ('\]' | [^#x5D])* ']'
+                | ('~' [a-z] '{') (interpolation | Escape | [^}\])* '}' | ('~' [A-Z]+ '{') ('\}' | [^}])* '}'
+                | ('~' [a-z] '<') (interpolation | Escape | [^>\])* '>' | ('~' [A-Z]+ '<') ('\>' | [^>])* '>'
+                | '"' (interpolation | Escape | [^"\])* '"' | "'" (interpolation | Escape | [^'\])* "'"
+Text3         ::= (interpolation | Escape | Char - '"""')*
+interpolation ::= '#{' item* '}'
+/* The character `?(` */
+char          ::= '?' (Escape | Char)
+/* `do:` is a key, and `:do` an atom */
+Name          ::= [A-Za-z0-9_#x80-#xFF]
+block         ::= ('do' - ('do' (Name | [?!:]))) item* ('end' - ('end' (Name | [?!:]))) | ('fn' - ('fn' (Name | [?!:]))) item* ('end' - ('end' (Name | [?!:])))
+word          ::= Name+ [?!]? (':' - '::') | ':' Name+ [?!]? | '.' Name+ [?!]? | (Name+ [?!]?) - ('end' - ('end' (Name | [?!:])))
+punct         ::= '::' | Symbol | '\' | '$'

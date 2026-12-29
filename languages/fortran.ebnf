@@ -1,0 +1,8 @@
+/* Free form only: in the older form, columns have a meaning */
+files        ::= '.f90' | '.f95' | '.f03' | '.f08'
+preprocessor ::= '#'
+raw          ::= '#' ('\' #xA | [^#xA])*
+comment      ::= '!' Line
+/* `&` at the end of a line continues a string */
+string       ::= '"' ('&' [#x9#xD#x20]* #xA | [^"#xA])* '"' | "'" ('&' [#x9#xD#x20]* #xA | [^'#xA])* "'"
+punct        ::= Symbol | '\'

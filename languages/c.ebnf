@@ -1,0 +1,9 @@
+/* C, C++, shaders */
+files        ::= '.c' | '.h' | '.cc' | '.cpp' | '.cxx' | '.c++' | '.hh' | '.hpp' | '.hxx' | '.inl' | '.ipp' | '.mm' | '.ino' | '.cu' | '.glsl' | '.vert' | '.frag' | '.geom' | '.hlsl' | '.metal'
+preprocessor ::= '#'
+raw          ::= '#' ('//' Line | '/*' (Char - '*/')* '*/' | '\' #xD? #xA | [^#xA])*
+comment      ::= '//' ('\' #xD? #xA | [^#xA])* | '/*' (Char - '*/')* '*/'
+string       ::= (('R' | 'LR' | 'uR' | 'UR' | 'u8R') '"' <d: [^()\"#x20]*> '(') (Char - (')' <d> '"'))* ')' <d> '"' | '"' (Escape | [^"\#xA])* '"'
+char         ::= "'" (Escape | [^'\#xA])+ "'"
+/* `1'000'000` */
+number       ::= [0-9] ([0-9A-Za-z_.] | "'" [0-9A-Fa-f])*

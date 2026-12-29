@@ -1,0 +1,5 @@
+/* Like Python, but still changing. Only brackets and strings are checked */
+files    ::= '.mojo'
+comment  ::= '#' Line
+string   ::= '"""' (Escape | Char - '"""')* '"""' | "'''" (Escape | Char - "'''")* "'''" | '"' (Escape | [^"\#xA])* '"' | "'" (Escape | [^'\#xA])* "'" | '`' [^`]* '`'
+punct    ::= Symbol | '\'

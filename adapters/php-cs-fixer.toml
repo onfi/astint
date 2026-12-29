@@ -1,10 +1,12 @@
 name = "php-cs-fixer"
 extensions = ["php"]
+formatter = true
 fix = "vendor/bin/php-cs-fixer fix"
 
 [[source]]
 files = [".php-cs-fixer.php", ".php-cs-fixer.dist.php", ".php_cs", ".php_cs.dist"]
 format = "php-cs-fixer"
+search = "nearest"
 
 [[enable]]
 path = "rules"

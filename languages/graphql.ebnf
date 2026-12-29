@@ -1,0 +1,3 @@
+files    ::= '.graphql' | '.gql' | '.graphqls'
+comment  ::= '#' Line
+string   ::= '"""' ('\"""' | Char - '"""')* '"""' | '"' (Escape | [^"\#xA])* '"'

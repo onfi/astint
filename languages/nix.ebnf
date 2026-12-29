@@ -1,0 +1,5 @@
+files         ::= '.nix'
+comment       ::= '#' Line | '/*' (Char - '*/')* '*/'
+string        ::= "''" ("'''" | "''$" | "''\" Char | '$$' | interpolation | Char - "''")* "''" | '"' ('$$' | interpolation | Escape | [^"\])* '"'
+interpolation ::= '${' item* '}'
+word          ::= [A-Za-z0-9_$#x80-#xFF] [A-Za-z0-9_'#x80-#xFF-]*

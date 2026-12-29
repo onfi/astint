@@ -1,0 +1,11 @@
+/* Braces count everywhere, even inside quotes. Nothing else has to match */
+files    ::= '.tcl' | '.tm'
+file     ::= space? comment? (AfterLine | QuotedWord | item)*
+AfterLine  ::= (newline | ';') space? comment
+QuotedWord ::= space string
+item     ::= newline | space | raw | group | number | word | punct
+comment  ::= '#' ('\' #xA | [^#xA])*
+string   ::= '"' (Escape | [^"\])* '"'
+raw      ::= '\' (#xD #xA | Char)
+group    ::= '{' item* '}'
+punct    ::= Symbol | [()#x5B#x5D"'`]

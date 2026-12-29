@@ -1,6 +1,7 @@
 # `max_width` is left out, because formatted code may still exceed it.
 name = "rustfmt"
 extensions = ["rs"]
+formatter = true
 fix = "cargo fmt"
 always = true
 skip_if_contains = ["rustfmt::skip", "rustfmt_skip"]
@@ -10,6 +11,7 @@ default_exclude = ["target/"]
 [[source]]
 files = ["rustfmt.toml", ".rustfmt.toml"]
 format = "toml"
+search = "nearest"
 
 [[exclude]]
 path = "ignore"

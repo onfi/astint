@@ -1,0 +1,10 @@
+/* What a pattern means is up to the reader */
+file     ::= Entry (newline Entry)*
+Entry    ::= (Blank | comment | tag)? space?
+Blank    ::= space - (space [^#xA])
+comment  ::= '#' [^#xA]*
+tag      ::= punct? word
+punct    ::= '!'
+/* `\ ` at the end is a real space */
+word     ::= ('\' [^#xA] | [^#xA] - Tail)+
+Tail     ::= [#x9#xD#x20]* (#xA | End)

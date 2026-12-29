@@ -1,0 +1,14 @@
+files         ::= '.fs' | '.fsi' | '.fsx'
+preprocessor  ::= '#'
+raw           ::= '#' ('if' | 'el' | 'endif' | 'light' | 'nowarn' | 'load' | 'r ' | 'I ' | '!' | 'line') Line
+/* `(*)` is an operator */
+comment       ::= '//' Line | ('(*' - '(*)') Inside* '*)'
+Inside        ::= ('(*' - '(*)') Inside* '*)' | Double | Char - '*)'
+string        ::= ('$'* '"""') (Char - '"""')* '"""'
+                | ('$@"' | '@$"') ('""' | '{{' | '}}' | interpolation | [^"{}])* '"'
+                | '$"' (Escape | '{{' | '}}' | interpolation | [^"\{}])* '"'
+                | '@"' ('""' | [^"])* '"' | '"' (Escape | [^"\])* '"'
+interpolation ::= '{' item* '}'
+char          ::= Quoted
+word          ::= [A-Za-z_#x80-#xFF] ([A-Za-z0-9_'#x80-#xFF])* | '``' [^`#xA]+ '``'
+punct         ::= '(*)' | Symbol | '\' | '$' | "'" | '`'

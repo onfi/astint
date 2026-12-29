@@ -1,0 +1,11 @@
+files    ::= 'Dockerfile' | 'Containerfile' | '.dockerfile' | '.containerfile'
+quiet_if ::= '{{' | '{%' | '<%' | '#include'
+file     ::= (space | newline | comment | tag)*
+comment  ::= '#' Line
+tag      ::= word (Heredoc | Continued | [^#xA])*
+word     ::= Keyword - (Keyword W)
+Keyword  ::= 'ADD'i | 'ARG'i | 'CMD'i | 'COPY'i | 'ENTRYPOINT'i | 'ENV'i | 'EXPOSE'i | 'FROM'i | 'HEALTHCHECK'i | 'LABEL'i | 'MAINTAINER'i | 'ONBUILD'i | 'RUN'i | 'SHELL'i | 'STOPSIGNAL'i | 'USER'i | 'VOLUME'i | 'WORKDIR'i
+/* Comments and empty lines may come between the lines of an instruction */
+Continued ::= [\`] [#x9#xD#x20]* #xA ([#x9#xD#x20]* ('#' [^#xA]*)? #xA)*
+Heredoc  ::= '<<' '-'? ["']? <t: [A-Za-z_] [A-Za-z0-9_]*> ["']? (Char - Last)* Last
+Last     ::= #xA [#x9]* <t> - (<t> W)

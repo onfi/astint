@@ -1,0 +1,3 @@
+/* `[x|…|]` holds another language, but `[x|x<-y]` is a list */
+extends  ::= 'haskell'
+string   ::= ('[' [A-Za-z_] [A-Za-z0-9_'.]* '|') (Char - '|]')* '|]' | '"' ('\' [#x9-#xD#x20]+ '\' | Escape | [^"\#xA])* '"'

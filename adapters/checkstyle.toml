@@ -13,6 +13,8 @@ format = "xml-modules"
 [[source]]
 files = ["build.gradle"]
 format = "gradle"
+search = "project"
+inherit = ["allprojects", "subprojects"]
 root = "checkstyle"
 follow = ["configFile", "config"]
 follow_default = "config/checkstyle/checkstyle.xml"

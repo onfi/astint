@@ -1,0 +1,10 @@
+files    ::= '.lua' | '.rockspec'
+raw      ::= '#!' Line
+comment  ::= ('--[' <e: '='*> '[') (Char - (']' <e> ']'))* ']' <e> ']' | '--' Line
+string   ::= ('[' <e: '='*> '[') (Char - (']' <e> ']'))* ']' <e> ']' | '"' (Skip | Escape | [^"\#xA])* '"' | "'" (Skip | Escape | [^'\#xA])* "'"
+/* `\z` leaves out the line break and spaces after it */
+Skip     ::= '\z' [#x9-#xD#x20]*
+/* `for` and `while` end with their `do` */
+block    ::= ('function' - ('function' W)) item* ('end' - ('end' W)) | ('if' - ('if' W)) item* ('end' - ('end' W))
+           | ('do' - ('do' W)) item* ('end' - ('end' W)) | ('repeat' - ('repeat' W)) item* ('until' - ('until' W))
+word     ::= W+ - (('end' | 'until') - (('end' | 'until') W))

@@ -1,0 +1,7 @@
+files         ::= '.dart'
+raw           ::= '#!' Line
+comment       ::= '//' Line | '/*' (Nested | Char - '*/')* '*/'
+string        ::= 'r"""' (Char - '"""')* '"""' | "r'''" (Char - "'''")* "'''" | 'r"' [^"#xA]* '"' | "r'" [^'#xA]* "'"
+                | '"""' (interpolation | Escape | Char - '"""')* '"""' | "'''" (interpolation | Escape | Char - "'''")* "'''"
+                | '"' (interpolation | Escape | [^"\#xA])* '"' | "'" (interpolation | Escape | [^'\#xA])* "'"
+interpolation ::= '${' item* '}'
